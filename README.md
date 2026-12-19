@@ -851,6 +851,28 @@ lea ecx,[esp+C] / push 16A8 / push ecx / call 0x619c10 / add esp,8
 `CString::operator=` (`ret 4`) is the first call in `0x619c10`, which the next label (5801 "Woche") calls
 too; the patch takes both targets from there, in either state.
 
+**Table headings.** The game writes the vertical heading beside a table ("Bundesliga") horizontally into
+a bitmap and turns it by a quarter with two functions, `0x5eb270` to the left and `0x5eb3b0` to the right
+(GOG and 2007 CD `0x5eec10`, `0x5eed50`): `GetBitmapBits`, the pixels moved one by one as 16-bit words,
+`SetBitmapBits`. Both give up unless both bitmaps have 15 or 16 bits per pixel, which holds on Windows 98
+in 16-bit colour. On current Windows and under Wine the bitmaps have 32 bits per pixel, the turned bitmap
+stays as it was created, and a black bar stands in place of the heading. `tools/headings.S` (from
+A2G-Linux's `src/a2rotate.S`) rewrites both functions in their own bytes (0x280 together) for any depth of
+whole bytes per pixel and each bitmap's own bytes per row; at 16 bits it gives what the original gives:
+
+```
+left  (+0):    xor eax,eax / turn: GetObjectA of both bitmaps / same depth of 8 bits or more,
+               to as wide as from is high and the other way round, else return 0 /
+               from's bits through GetBitmapBits / each pixel (B bytes) to row w-1-x, column y
+               (right: row x, column h-1-y) / SetBitmapBits / return 1
+right (+140):  xor eax,eax / inc eax / jmp turn
+```
+
+The code reaches the game through a table at its end: the import address table entries of `GetObjectA`,
+`GetBitmapBits` and `SetBitmapBits` and the game's operator new and delete, taken from the original
+functions; the rest is filled up with int3. Both functions are the same bytes in all three builds but for
+these addresses.
+
 **Sliding tables** (Optik). The table window (header bitmap, up to 40 rows with bitmap, colour strip and
 cells) still has the fields and speeds of `verl.exe`'s animation, the thread that posts a frame message
 every 10 ms (`0x5e9570`) and its handler (`0x5e95e0`), but the frame (`0x5e9af0`) is a `ret 4`, and the
