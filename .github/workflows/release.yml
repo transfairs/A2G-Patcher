@@ -94,7 +94,7 @@ jobs:
 
           Patches:
 
-          - Spielfehler, ein Schalter für sechzehn Fehlerbehebungen:
+          - Spielfehler, ein Schalter für siebzehn Fehlerbehebungen:
             - Geldanlagen: Das Spiel zieht jeden Gewinn einer Geldanlage vom Kontostand ab; je
               besser sie läuft, desto weniger Geld ist auf dem Konto. Erst beim Auflösen kommt alles
               auf einmal zurück. Mit dem Patch sinkt der Kontostand nur um die Einlage, der Gewinn
@@ -137,6 +137,8 @@ jobs:
               der Daten hinter dem Kader überschreibt.
             - Pokalauslosung: Unter aktuellem Windows und unter Wine erscheinen die Vereinsnamen im
               Video der Pokalauslosung sonst doppelt so breit, halb so hoch und gepunktet.
+            - Tabellenüberschriften: Unter aktuellem Windows und unter Wine steht neben den Tabellen
+              sonst ein schwarzer Balken statt der senkrechten Überschrift (z. B. "Bundesliga").
             - Aufstellung: Bildknöpfe übernehmen ihre Größe aus nicht gelöschtem Speicher. In der
               Aufstellung vor dem Spiel landen "A/B" und "i" dann verschoben oder außerhalb des
               Bildschirms (unter Wine gesehen).
@@ -212,6 +214,13 @@ jobs:
             Mitspielers aufmischen will, die Erbschaft von 100 Aktien des Erzrivalen, der Respekt
             eines Journalisten, der den Manager nicht leiden kann, die Wahl zum Spieler des Monats und
             eine Affäre mit der Frau eines Schiedsrichters.
+
+          Optik:
+
+          - Tabellen und Ergebnisse rutschen zeilenweise herein wie in der Verlängerung: "ANSTOSS 2:
+            Verlängerung!" baut Tabellen und Ergebnisse mit einer Animation auf: Die Kopfzeile schiebt
+            sich hoch, dann gleiten die Zeilen nacheinander von rechts herein. Anstoss 2 Gold hat noch
+            alles dafür, zeigt die Tabelle aber sofort ganz an. Der Patch holt die Animation zurück.
 
           Texte (alle Versionen):
 

@@ -163,12 +163,13 @@ namespace A2GPatch.Tests
             {
                 "Spielfehler", "Patch 1.01", "Videos ohne Absturz", "Audiogerät", "Abspann-Tempo", "Kontostand",
                 "Verhandlungssperre", "Interviews", "Mehr Tore", "Ansprachen", "Trainer-Nachwuchs", "Nebenpositionen", "Fischvergiftung", "Manager-Ereignisse",
+                "Hereingleitende Tabellen",
                 "Kopierschutz", "Fensterrahmen anzeigen", "Animationen", "Mausklicks",
                 "Euro statt DM", "Innenverteidiger", "Europapokale", "Liganamen", "Gruppen A bis H", "Vertragsbegriffe", "Quizfragen", "Neue Quizfragen",
             }, Patch.All.Select(p => p.Title));
             Assert.Equal(new[]
             {
-                "Behebt: Geldanlagen, Ereignisse, Ereignis-Abstürze, Schiedsrichter-Groll, Trainerkompetenz, Notenschnitt, Meiste Einsätze, Kadergröße, Pokalauslosung, Aufstellung, Kalkulation, Große Festplatten, Pfeile gedrückt halten, Bildschirmauflösung, Langer Windows-Betrieb, Tippfehler",
+                "Behebt: Geldanlagen, Ereignisse, Ereignis-Abstürze, Schiedsrichter-Groll, Trainerkompetenz, Notenschnitt, Meiste Einsätze, Kadergröße, Pokalauslosung, Tabellenüberschriften, Aufstellung, Kalkulation, Große Festplatten, Pfeile gedrückt halten, Bildschirmauflösung, Langer Windows-Betrieb, Tippfehler",
                 "Trainingslager in der Winterpause, Zweitpositionen für neue Spieler, Eigenschaften neuer Torhüter, Schild der Pokalauslosung auf der 2007er-CD, Spielerlisten und Zähler wie in 1.01",
                 "Nicht abspielbare Videos (WM, EM, Finale) überspringen statt abzustürzen",
                 "Ton über das Standard-Audiogerät von Windows",
@@ -182,6 +183,7 @@ namespace A2GPatch.Tests
                 "Neue Spieler: Nebenposition zufällig statt fest je Hauptposition, jeder Vierte davon mit einer zweiten",
                 "Fischvergiftung nach der Thunfischpizza: drei Wochen Ausfall wie in der Meldung statt einer",
                 "Weitere Ereignisse rund um den Manager: Presse, Fans, Privatleben",
+                "Tabellen und Ergebnisse rutschen zeilenweise herein wie in der Verlängerung",
                 "Keine Kopierschutz-Strafen (z. B. „Raubkopie“ als Vereinsname)",
                 "Dialoge mit Titelleiste und Rahmen wie im Original von 1999",
                 "Kein schwarzer Strich an den Animationen (z. B. im Hauptmenü)",
@@ -196,13 +198,13 @@ namespace A2GPatch.Tests
                 "150 weitere Fragen für die Managerfortbildung, von 1998 bis 2026",
             }, Patch.All.Select(p => p.Name));
             // The bugs' switch carries all their bits; the file patches without a flag (0) last.
-            Assert.Equal(new uint[] { 0x6BC8BEA, 1024, 4, 16, 134217728, 131072, 16384, 4096, 1, 8192, 65536, 268435456, 4194304, 16777216, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, Patch.All.Select(p => p.Flag));
-            PatchGroup f = PatchGroup.Patches, b = PatchGroup.Balancing, o = PatchGroup.Gog, t = PatchGroup.Texts;
-            Assert.Equal(new[] { f, f, f, f, f, f, b, b, b, b, b, b, b, b, o, o, o, o, t, t, t, t, t, t, t, t }, Patch.All.Select(p => p.Group));
+            Assert.Equal(new uint[] { 0x26BC8BEA, 1024, 4, 16, 134217728, 131072, 16384, 4096, 1, 8192, 65536, 268435456, 4194304, 16777216, 1073741824, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, Patch.All.Select(p => p.Flag));
+            PatchGroup f = PatchGroup.Patches, b = PatchGroup.Balancing, l = PatchGroup.Look, o = PatchGroup.Gog, t = PatchGroup.Texts;
+            Assert.Equal(new[] { f, f, f, f, f, f, b, b, b, b, b, b, b, b, l, o, o, o, o, t, t, t, t, t, t, t, t }, Patch.All.Select(p => p.Group));
 
             // The bugs, each with a bit of its own (the typing errors, a text patch, have none); together with the switches every bit once.
             Patch[] bugs = Patch.Get<GameBugs>().Members;
-            Assert.Equal(new[] { "Geldanlagen", "Ereignisse", "Ereignis-Abstürze", "Schiedsrichter-Groll", "Trainerkompetenz", "Notenschnitt", "Notenschnitt", "Meiste Einsätze", "Kadergröße", "Pokalauslosung", "Aufstellung", "Kalkulation", "Große Festplatten", "Pfeile gedrückt halten", "Bildschirmauflösung", "Langer Windows-Betrieb", "Tippfehler" },
+            Assert.Equal(new[] { "Geldanlagen", "Ereignisse", "Ereignis-Abstürze", "Schiedsrichter-Groll", "Trainerkompetenz", "Notenschnitt", "Notenschnitt", "Meiste Einsätze", "Kadergröße", "Pokalauslosung", "Tabellenüberschriften", "Aufstellung", "Kalkulation", "Große Festplatten", "Pfeile gedrückt halten", "Bildschirmauflösung", "Langer Windows-Betrieb", "Tippfehler" },
                 bugs.Select(p => p.Title));
             Assert.Equal(new[]
             {
@@ -214,17 +216,18 @@ namespace A2GPatch.Tests
                 "Einsätze ohne Note zählen nicht im Notenschnitt (Spielerdetails, Fans)",
                 "Notenverlauf in der Statistik mit „Noten/6“ statt „Formpunkte/6“ beschriften",
                 "Vereinsliste der meisten Einsätze nimmt nach 50 Spielern wieder neue auf", "Kader nicht über 30 Spieler wachsen lassen",
-                "Vereinsnamen bei der Pokalauslosung richtig darstellen", "Knöpfe „A/B“ und „i“ in der Aufstellung an ihrem Platz",
+                "Vereinsnamen bei der Pokalauslosung richtig darstellen", "Senkrechte Überschriften neben den Tabellen richtig darstellen",
+                "Knöpfe „A/B“ und „i“ in der Aufstellung an ihrem Platz",
                 "Kein Hänger beim Öffnen der Kalkulation in der Vorsaison", "Keine falsche Warnung „Festplatte fast voll“ beim Speichern",
                 "Pfeile zählen beim Gedrückthalten weiter", "Desktop-Auflösung auch nach einem Absturz zurückholen",
                 "Kein Einfrieren nach über 24 Tagen Windows-Laufzeit",
                 "Satzzeichen und Schreibfehler in Texten des Spiels (z. B. „rechter Verteidiger..“)",
             }, bugs.Select(p => p.Name));
-            Assert.Equal(new uint[] { 32768, 262144, 2097152, 67108864, 1048576, 524288, 33554432, 8388608, 64, 256, 2048, 512, 32, 2, 128, 8, 0 }, bugs.Select(p => p.Flag));
+            Assert.Equal(new uint[] { 32768, 262144, 2097152, 67108864, 1048576, 524288, 33554432, 8388608, 64, 256, 536870912, 2048, 512, 32, 2, 128, 8, 0 }, bugs.Select(p => p.Flag));
             Assert.All(bugs, p => Assert.Equal(PatchGroup.Patches, p.Group));
             uint[] bits = Patch.All.Where(p => !(p is GameBugs)).Concat(bugs).Select(p => p.Flag).Where(bit => bit != 0).ToArray();
-            Assert.Equal(29, bits.Length);
-            Assert.Equal(0x1FFFFFFFu, bits.Aggregate(0u, (all, bit) => all | bit));
+            Assert.Equal(31, bits.Length);
+            Assert.Equal(0x7FFFFFFFu, bits.Aggregate(0u, (all, bit) => all | bit));
         }
 
         private static readonly Patch Cup = Patch.Get<CupDraw>();

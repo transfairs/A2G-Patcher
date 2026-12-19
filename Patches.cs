@@ -23,6 +23,8 @@ namespace A2GPatch
         Patches,
         /// <summary>Changes to how the game plays, each a matter of taste.</summary>
         Balancing,
+        /// <summary>Changes to how the game looks.</summary>
+        Look,
         /// <summary>Names and terms in the game's texts.</summary>
         Texts,
         /// <summary>Only for GOG's release.</summary>
@@ -42,6 +44,7 @@ namespace A2GPatch
         {
             new GameBugs(), new Patch101(), new VideoCrash(), new DefaultSoundDevice(), new SoundFormat(), new MoneyLimit(),
             new NegotiationCounter(), new InterviewEffects(), new GoalLimits(), new SpeechPenalty(), new CoachSupply(), new SecondaryPositions(), new FishPoisoning(), new ManagerEvents(),
+            new TableSlide(),
             new CopyProtection(), new DialogStyles(), new AnimationEdge(), new WrapperClipping(),
             new Currency(), new CentreBack(), new CupNames(), new LeagueNames(), new GroupLetters(), new ContractTerms(), new QuizAnswers(), new QuizQuestions(),
         };
@@ -59,7 +62,7 @@ namespace A2GPatch
         /// <summary>The group the window shows the tile in.</summary>
         public abstract PatchGroup Group { get; }
 
-        /// <summary>Its bits in the four flags bytes of msvfw32.dll (A2GPatchFlags in dll/msvfw32.c, 1 to 268435456 taken); 0 for the GOG patches the DLL doesn't know.</summary>
+        /// <summary>Its bits in the four flags bytes of msvfw32.dll (A2GPatchFlags in dll/msvfw32.c, 1 to 1073741824 taken); 0 for the GOG patches the DLL doesn't know.</summary>
         public abstract uint Flag { get; }
 
         /// <summary>Whether places found as <paramref name="sites"/> count as applied: all of them patched.</summary>
@@ -108,7 +111,7 @@ namespace A2GPatch
         /// <summary>The bugs, in the order the tile names them.</summary>
         internal readonly Patch[] Members =
         {
-            new InvestmentBalance(), new EventEffects(), new EventCrashes(), new RefereeGrudge(), new CompetenceBalance(), new GradeAverage(), new GradeChartLabel(), new AppearancesList(), new SquadLimit(), new CupDraw(), new PictureButtonInit(), new CalculationInit(),
+            new InvestmentBalance(), new EventEffects(), new EventCrashes(), new RefereeGrudge(), new CompetenceBalance(), new GradeAverage(), new GradeChartLabel(), new AppearancesList(), new SquadLimit(), new CupDraw(), new TableHeadings(), new PictureButtonInit(), new CalculationInit(),
             new DiskSpaceWarning(), new ArrowRepeat(), new DisplayModeRestore(), new SleepFreeze(), new TextTypos(),
         };
 
@@ -1069,6 +1072,401 @@ namespace A2GPatch
                 new Site { Offset = helper, Original = new byte[code.Length], Patched = code, IsPatched = isPatched },
                 new Site { Offset = call, Original = originalCall, Patched = patchedCall, IsPatched = isPatched },
             };
+        }
+    }
+
+    /// <summary>
+    /// Shows the vertical headings beside the tables ("Bundesliga") on current Windows and under Wine.
+    /// The game writes a heading horizontally into a bitmap and turns it by a quarter with two functions
+    /// (FUN_005eb270 to the left, FUN_005eb3b0 to the right in the original): GetBitmapBits, the pixels
+    /// moved one by one as 16-bit words, SetBitmapBits. Both give up unless both bitmaps have 15 or 16
+    /// bits per pixel, which holds on Windows 98 in 16-bit colour. On current Windows and under Wine the
+    /// bitmaps have 32 bits per pixel, the turned bitmap stays as it was created, and a black bar stands
+    /// in place of the heading. The patch rewrites both functions in their own bytes (0x280 together) for
+    /// any depth of whole bytes per pixel and each bitmap's own bytes per row:
+    /// <code>
+    ///   left  (+0):    xor eax,eax / turn: GetObjectA of both bitmaps / same depth of 8 bits or more,
+    ///                  to as wide as from is high and the other way round, else return 0 /
+    ///                  from's bits through GetBitmapBits / each pixel (B bytes) to row w-1-x, column y
+    ///                  (right: row x, column h-1-y) / SetBitmapBits / return 1
+    ///   right (+140):  xor eax,eax / inc eax / jmp turn
+    /// </code>
+    /// At 16 bits it gives what the original gives. The code (tools/headings.S, from A2G-Linux's
+    /// src/a2rotate.S) reaches the game through a table at its end: the import address table entries of
+    /// GetObjectA, GetBitmapBits and SetBitmapBits and the game's operator new and delete, taken from the
+    /// original; filled up with int3. The functions are the same bytes in all three builds but for these
+    /// addresses.
+    /// </summary>
+    internal sealed class TableHeadings : Patch
+    {
+        /// <summary>Both functions, the addresses of the imports and the calls of operator new and delete left open.</summary>
+        internal static readonly byte?[] OriginalCode = (
+            "83EC3C8D44240C5355568B35????????578B7C2450506A188B4F0451FFD68B4424548D542434526A188B480451FFD6668B44" +
+            "242E663D0F000F82F5000000663D10000F87EB000000663B4424460F85E00000008B4424248B7424280FAFF08B5C24208BD6" +
+            "D1EAD1E25289442414E8????????8BE883C40485ED896C24140F84A30000008B4704555650FF15????????3BC60F858F0000" +
+            "008B4424400FAF44243C89442418D1E8D1E050E8????????8BF883C40485FF74668B4C241033F633C085C9894424507E398B" +
+            "54242003F283FB017C218D4C75FE8BD3668B2983E90266892C478B6C243803C54A75ED8B6C24148B4424508B4C2410403BC1" +
+            "894424507CC78B5424548B4C241857518B420450FF15????????57E8????????83C40455E8????????83C404B8010000005F" +
+            "5E5D5B83C43CC35F5E5D33C05B83C43CC39090908B4C240483EC3C8D44240C8B51045355568B35????????57506A1852FFD6" +
+            "8B4C24548D442434506A188B510452FFD6668B44242E663D0F000F82F5000000663D10000F87EB000000663B4424460F85E0" +
+            "0000008B4424248B7424280FAFF08B5C24208BFED1EF894424108D043F50E8????????8BE883C40485ED896C24140F84A200" +
+            "00008B4C245055568B510452FF15????????3BC60F858A0000008B4424400FAF44243C89442418D1E8D1E050E8????????8B" +
+            "F083C40485F674618B4C241033C085C9894424507E362B7C242085DB7E218D4C7D008BD3668B2983C10266892C468B6C2438" +
+            "03C54A75ED8B6C24148B4424508B4C2410403BC1894424507CCA8B4C24548B44241856508B510452FF15????????56E8????" +
+            "????83C40455E8????????83C404B8010000005F5E5D5B83C43CC35F5E5D33C05B83C43CC3909090").Pattern();
+        /// <summary>The size of both functions, and where the right one starts.</summary>
+        internal const int Size = 0x280, Right = 0x140;
+        /// <summary>Where the original uses the import address table entries of GetObjectA, GetBitmapBits and SetBitmapBits.</summary>
+        internal static readonly int[][] ImportUses = { new[] { 0x0C, 0x153 }, new[] { 0x8B, 0x1D0 }, new[] { 0x110, 0x250 } };
+        /// <summary>The original's calls of operator new and of operator delete.</summary>
+        internal static readonly int[][] Calls = { new[] { 0x6D, 0xA9, 0x1AE, 0x1EE }, new[] { 0x115, 0x11E, 0x255, 0x25E } };
+
+        /// <summary>The new code, linked at 0: the places in <see cref="Absolute"/> hold addresses in its table.</summary>
+        internal static readonly byte[] Code = (
+            "31C05553565783EC48894424308D0424506A188B442464FF7004A1FC010000FF108D442418506A188B442468FF7004A1FC01" +
+            "0000FF100FB7442412663B44242A0F85AB01000083F8080F82A201000083C007C1E8038944243C8B44240485C00F8E8C0100" +
+            "003B4424200F85820100008B44240885C00F8E760100003B44241C0F856C0100008B7424080FAF74240C56FF150802000083" +
+            "C40485C00F844A0100008944243450568B442464FF7004A100020000FF1039F00F85210100008B4424200FAF44242450FF15" +
+            "0802000083C40485C00F840601000089442438EB6BCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC" +
+            "CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC" +
+            "CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC31C040E9BAFEFFFF8B4424388B54243C8B6C2424837C243000750E8B4C24" +
+            "04490FAFCD01C8F7DDEB0C8B4C2408490FAFCA01C8F7DA89442440895424308B442408894424448B5C243489DE8B7C24408B" +
+            "5424048B4C243CF3A42B7C243C01EF4A75F1035C240C8B44243001442440FF4C244475D5FF7424388B4424240FAF44242850" +
+            "8B442468FF7004A104020000FF10FF742438FF150C02000083C404FF742434FF150C02000083C404B801000000EB0231C083" +
+            "C4485F5E5B5DC3900000000000000000000000000000000000000000").Hex();
+        /// <summary>The places in <see cref="Code"/> that hold an address inside it (all in the table).</summary>
+        internal static readonly int[] Absolute = { 27, 48, 145, 174, 200, 458, 470, 483 };
+        /// <summary>Where the table starts: GetObjectA's, GetBitmapBits' and SetBitmapBits' entries, operator new, operator delete.</summary>
+        internal const int Table = 0x1FC;
+        /// <summary>What fills the functions' bytes behind the code: int3.</summary>
+        internal const byte Fill = 0xCC;
+
+        /// <summary>The patched functions, the code's addresses and the table left open.</summary>
+        internal static readonly byte?[] PatchedCode = Enumerable.Range(0, Size).Select(i =>
+            i >= Code.Length ? Fill
+            : Absolute.Any(a => i >= a && i < a + 4) || (i >= Table && i < Table + 20) ? null
+            : (byte?)Code[i]).ToArray();
+
+        /// <inheritdoc/>
+        public override string Name => "Senkrechte Überschriften neben den Tabellen richtig darstellen";
+        /// <inheritdoc/>
+        public override string Title => "Tabellenüberschriften";
+        /// <inheritdoc/>
+        public override PatchGroup Group => PatchGroup.Patches;
+        /// <inheritdoc/>
+        public override uint Flag => 536870912;
+        /// <inheritdoc/>
+        public override IEnumerable<byte?[]> Patterns => new[] { OriginalCode, PatchedCode };
+
+        /// <summary>
+        /// The original functions at <paramref name="va"/> with the <paramref name="table"/>'s addresses (the
+        /// three import entries, operator new, operator delete).
+        /// </summary>
+        internal static byte[] OriginalBytes(uint va, uint[] table)
+        {
+            byte[] code = OriginalCode.Select(b => b ?? 0).ToArray();
+            for (int i = 0; i < ImportUses.Length; i++)
+                foreach (int at in ImportUses[i])
+                    BitConverter.GetBytes(table[i]).CopyTo(code, at);
+            for (int i = 0; i < Calls.Length; i++)
+                foreach (int at in Calls[i])
+                    BitConverter.GetBytes((int)(table[3 + i] - (va + at + 5))).CopyTo(code, at + 1);
+            return code;
+        }
+
+        /// <summary>The new code moved to <paramref name="va"/> with the table's addresses, filled up with int3.</summary>
+        internal static byte[] PatchedBytes(uint va, uint[] table)
+        {
+            byte[] code = Enumerable.Repeat(Fill, Size).ToArray();
+            Code.CopyTo(code, 0);
+            foreach (int at in Absolute)
+                BitConverter.GetBytes(BitConverter.ToUInt32(code, at) + va).CopyTo(code, at);
+            for (int i = 0; i < table.Length; i++)
+                BitConverter.GetBytes(table[i]).CopyTo(code, Table + 4 * i);
+            return code;
+        }
+
+        /// <inheritdoc/>
+        public override Site[] Find(byte[] image)
+        {
+            List<long> original = FindAll(image, OriginalCode), patched = FindAll(image, PatchedCode);
+            PeFile pe = PeFile.Read(image);
+            if (original.Count + patched.Count != 1 || pe == null)
+                return null;
+            bool isPatched = patched.Count == 1;
+            long at = isPatched ? patched[0] : original[0], va = pe.VaAt(at);
+            if (va < 0)
+                return null;
+            uint U32(long offset) => BitConverter.ToUInt32(image, (int)offset);
+            uint[] table = isPatched
+                ? Enumerable.Range(0, 5).Select(i => U32(at + Table + 4 * i)).ToArray()
+                : ImportUses.Select(uses => U32(at + uses[0])).Concat(Calls.Select(calls => (uint)(va + Target(image, at + calls[0]) - at))).ToArray();
+            // operator new and delete lie in the exe; the original's other uses and calls, the patched code's addresses agree
+            if (table.Skip(3).Any(function => pe.FileOffset(function) < 0))
+                return null;
+            Site site = new Site { Offset = at, Original = OriginalBytes((uint)va, table), Patched = PatchedBytes((uint)va, table), IsPatched = isPatched };
+            return image.Slice(at, Size).SequenceEqual(isPatched ? site.Patched : site.Original) ? new[] { site } : null;
+        }
+    }
+
+    /// <summary>
+    /// Lets tables and results slide in row by row, as in "ANSTOSS 2: Verlängerung!" (verl.exe of the 1999
+    /// CD): the header rises from its bottom edge, then the rows glide in from the right one after another,
+    /// 50 ms apart, each slowing down as it arrives. The game's table window still has everything for it in
+    /// all three builds (its fields and speeds, the thread that posts a frame every 10 ms, FUN_005e9570 in
+    /// the original, and the frame message's handler), but the frame (FUN_005e9af0) is a "ret 4" and the
+    /// table's setup draws the table at once. The patch brings back verl.exe's frame and its start, written
+    /// anew in A2G-Linux's src/a2slide.S (tools/slide.S here). The code goes into a function of the game that
+    /// nothing refers to (FUN_0060d000 in the original, 0x450 bytes; not one of <see cref="ManagerEvents"/>'),
+    /// filled up with int3:
+    /// <code>
+    ///   frame:  ret 4 / nop x2                              ->  jmp code+0 (the frame, ret 4)
+    ///   setup:  mov ecx,esi / call draw-at-once             ->  jmp code+start / nop x2 (Sleep, end the old
+    ///                                                           thread, AfxBeginThread, back behind the call)
+    ///   thread: post the frame, then count it pending       ->  lock inc the count, post, lock dec if that fails
+    /// </code>
+    /// The thread, which never ran before, counted a frame as pending only after posting it; when the game
+    /// handled the frame first, no further frame came and the table stopped halfway in (the same race as
+    /// <see cref="ArrowRepeat"/>). The code reaches the game through a table at its end: the import address
+    /// table entries of timeGetTime, CopyRect, BitBlt and Sleep, then CDC::SelectGdiObject, CDC::FillSolidRect,
+    /// the row's cells with a value and without, the paint function, _ftol, the function that ends the
+    /// thread, AfxBeginThread, the thread and the setup's rest, each taken from the code around the places.
+    /// The unused function's original bytes differ between the builds by their addresses, also between GOG's
+    /// run.exe and the 2007 CD's unpacked one, which share its address but not the imports; <see
+    /// cref="Originals"/> keeps them by the build's import entry of timeGetTime for taking the patch back.
+    /// </summary>
+    internal sealed class TableSlide : Patch
+    {
+        /// <summary>The paint function's start, up to its first call (CDC::SelectGdiObject).</summary>
+        internal static readonly byte?[] Paint = ("83EC205355568BF1578D867C02000085C074038B4004508B869002000050E8????????").Pattern();
+        /// <summary>In the paint function: a row's colour strip (CDC::FillSolidRect) and cells (with a value, without).</summary>
+        internal static readonly byte?[] Rows = (
+            "81F9000000FF74178B038B53FC518B4B082BC8516A1450528BCDE8????????8B86200200008D0C078B948ED00F000085D274" +
+            "14508B848E400E00005055578BCEE8????????EB268B8E3C0E00005085C974128B8E380E00005155578BCEE8????????EB09" +
+            "55578BCEE8????????").Pattern();
+        /// <summary>The thread up to its post, the post (original, patched), the thread's rest and the handler's start.</summary>
+        internal const string ThreadHead = "568B742408C74648010000008B464C85C07546578B3D????????538B1D????????6A0AFFD38B860802000085C07F21",
+            PostOriginal = "A1????????6A006A00508B461C50FFD785C0740D8B8E0802000041898E08020000",
+            PostPatched = "A1????????F0FF86080200006A006A0050FF761CFFD785C07507F0FF8E08020000",
+            ThreadTail = (
+            "8B464C85C074CA5B5FC746480000000033C05EC390909090909090909090909083EC14568BF18B461C85C0742D8B464085C0" +
+            "74268B481C85C9741F568D4C2408E8????????8D4424048BCE50E8????????");
+        /// <summary>The function that ends the thread, then the frame: "ret 4", patched a jump to the code.</summary>
+        internal const string EndThread = (
+            "568BF18B463C85C0742FC7464C01000000C74644000000008B40286AFF50FF15????????8B4E3C85C974078B116A01FF5204" +
+            "C7463C000000005EC39090909090");
+        /// <summary>The frame, original and patched, behind the function that ends the thread.</summary>
+        internal static readonly byte?[] FrameOriginal = (EndThread + "C204009090").Pattern(), FramePatched = (EndThread + "E9????????").Pattern();
+        /// <summary>The setup's end: mov ecx,esi / call (draw at once), patched jmp start / nop x2, and what follows.</summary>
+        internal const string SetupRest = "C7464C000000008D4C2440C7464401000000";
+        /// <summary>The setup's end, original and patched.</summary>
+        internal static readonly byte?[] SetupOriginal = ("8BCEE8????????" + SetupRest).Pattern(), SetupPatched = ("E9????????9090" + SetupRest).Pattern();
+        /// <summary>The unused function's start, and its end with the next function's start.</summary>
+        internal static readonly byte?[] UnusedHead = "83EC645355568BF15783BE2407000001750D83C8FF5F5E5D5B83C464C214008D".Pattern(),
+            UnusedTail = "83C464C214009090909090909090909083EC40568BF18B86".Pattern();
+        /// <summary>_ftol.</summary>
+        internal static readonly byte?[] Ftol = "558BEC83C4F49BD97DFE9B668B45FE80CC0C668945FCD96DFCDF7DF4D96DFE8B45F48B55F8C9C3".Pattern();
+        /// <summary>AfxBeginThread's start.</summary>
+        internal static readonly byte?[] BeginThread = "B8????????E8????????51566A68E8????????598BC8894DF0".Pattern();
+        /// <summary>The thread with its post original and patched.</summary>
+        internal static readonly byte?[] ThreadOriginal = (ThreadHead + PostOriginal + ThreadTail).Pattern(), ThreadPatched = (ThreadHead + PostPatched + ThreadTail).Pattern();
+
+        /// <summary>The paint function's call of CDC::SelectGdiObject; the calls in <see cref="Rows"/> (fill, cells with a value, without).</summary>
+        internal const int PaintSelectCall = 0x1E, FillCall = 0x1A, CellsCall = 0x40, RowCall = 0x68;
+        /// <summary>The thread's handler's call of the frame; the frame behind the function that ends the thread.</summary>
+        internal const int ThreadFrameCall = 0x9C, FrameAt = 0x40;
+        /// <summary>Where the post starts in the thread, and its size.</summary>
+        internal const int PostAt = 47, PostSize = 33;
+        /// <summary>The unused function's size.</summary>
+        internal const int UnusedSize = 0x450;
+        /// <summary>The imports the table starts with.</summary>
+        internal static readonly string[] Imports = { "timeGetTime", "CopyRect", "BitBlt", "Sleep" };
+
+        /// <summary>The new code, linked at 0: the places in <see cref="Absolute"/> hold addresses inside it (in its table).</summary>
+        internal static readonly byte[] Code = (
+            "5355565789CE83EC1431C089442410394644750CC7464C01000000E911020000A100030000FF1031D2B90A000000F7F183BE" +
+            "3C020000007517C7863C0200000100000089864002000083A644020000002B86400200003B86440200000F84730100008986" +
+            "4402000083BEFC0D000001755D83BE000E000000755450DB042458D88E040E00008BAE140E0000E8AB01000089E38B8E080E" +
+            "0000890B038E0C0E0000894B088B8E100E000001E9894B0C4929C1894B048D86F40D0000E8A9010000538D862C02000050A1" +
+            "04030000FF1031FF3BBE1C0E00000F8DF900000083BCBE8C090000010F85E500000083BCBE2C0A0000000F85D70000008D44" +
+            "BF05F7D80386440200000F8EC500000050DB042458D88CBECC0A00008BACBE0C0C0000E8190100008B8CBE6C0B00008D5429" +
+            "FF29C289FBC1E3048D9C1E0C07000039130F848C000000891301E9894B088B8CBEAC0C0000894B04038CBE4C0D0000894B0C" +
+            "8D84FECC050000E8FE0000008B84BE3C0400003D000000FF7419508B430C2B4304506A14FF7304FF338B4C243CFF15140300" +
+            "006A008B4C242C83BCBED00F0000007409FFB4BE400E0000EB0F83BE3C0E0000007412FFB6380E0000515789F1FF15180300" +
+            "00EB0A515789F1FF151C03000047E9FBFEFFFF8B861C0E000083BEFC0D00000175014039442410754683BEFC0D000001750A" +
+            "C786000E00000100000031C03B861C0E00007D0EC784862C0A00000100000040EBEA31C08946444089464C898624020000FF" +
+            "74242889F1FF152003000083C4145F5E5D5BC20400D9E8D8D9DFE09E7708DDD8D9E8FF44241455680000003FD9EBD80C24DE" +
+            "C9D9FEDA4C240483C408FF2524030000FF7004FFB6A0020000FF151003000050682000CC006A006A00FFB6A00200008B430C" +
+            "2B4304508B43082B0350FF7304FF338B442450FF7004A108030000FF105885C074038B400450FFB6A0020000FF1510030000" +
+            "C3FF742458A10C030000FF1089F1FF152803000031C05050505089464C89860802000056C7464401000000FF3530030000FF" +
+            "152C03000089463C83602400FF25340300000000000000000000000000000000000000000000000000000000000000000000" +
+            "000000000000000000000000000000000000000000000000").Hex();
+        /// <summary>The places in <see cref="Code"/> that hold an address inside it.</summary>
+        internal static readonly int[] Absolute = { 33, 200, 397, 447, 459, 557, 612, 627, 673, 696, 706, 716, 745, 751, 764 };
+        /// <summary>The frame's entry, the start's, and where the table starts (14 addresses).</summary>
+        internal const int Frame = 0, Start = 701, Table = 768;
+        /// <summary>What fills the function's bytes behind the code: int3.</summary>
+        internal const byte Fill = 0xCC;
+        private const byte Jmp = 0xE9, Lock = 0xF0;
+
+        /// <summary>The unused function's original bytes by the build's import entry of timeGetTime: the original exe's, GOG's run.exe's and the 2007 CD's unpacked run.exe's.</summary>
+        internal static readonly Dictionary<uint, byte[]> Originals = new Dictionary<uint, byte[]>
+        {
+            { 0x67765C, Convert.FromBase64String(
+                "g+xkU1VWi/FXg74kBwAAAXUNg8j/X15dW4PEZMIUAI1MJEDozyoGAI1MJDDoxioGALjoeWcAM+2JRCQYiUQkIIuGVAcAAIls" +
+                "JByJbCQkOWgcdUu/TCBqAI1MJCCJfCQg6Bk0BgC+PBdqAI1MJBiJdCQgiXwkGOgDNAYAjUwkMIl0JBjotysGAI1MJEDorisG" +
+                "AIPI/19eXVuDxGTCFABWjUwkZOjEMAYAi1YcjUwkUFFS/xX8dWcAi7wkiAAAADv9fROLRCRci0wkVCvBiYQkiAAAAIv4i1wk" +
+                "ZI1EJGD32BvAI8NQ/xV8cGcAUI1MJETozSoGAIucJIQAAACLRCRkV1NQ/xWEcGcAUI1MJCToFTMGAI1GTDvFdQQzwOsDi0AE" +
+                "i05gUFHo6CsGAItUJCSJRCQQjUQkIPfYG8AjwotUJERQUujLKwYAi45wBwAAi5ZsBwAAi+iNRlyFwHQDi0AEaCAAzABRUlCL" +
+                "RCRUV1NqAGoAUP8VgHBnAIXtdAOLbQSLTCREVVHoiCsGAItEJBCFwHQDi0AEi1ZgUFLocysGAItEJGRTV1D/FYRwZwBQjUwk" +
+                "HOhxMgYAjUwkGI1UJCBRUuir4P3/i4QkhAAAAIPECIXAfBVQi4QkhAAAAI1MJBxQUehKDPv/6xiZM8IrwouUJIAAAABQjUQk" +
+                "HFJQ6MAN+/+LVCRwjUQkbIPEDPfYG8AjwlD/FXxwZwBQjUwkNOifKQYAi0wkHI1EJBj32BvAI8GLTCQ0UFHo1yoGAGoBjUwk" +
+                "NIlEJBTo0SsGAI2WBAcAAI1MJDBSiUQkGOgQKwYAi2wkeI2MJIAAAABViYQkgAAAAOiWAwYAjUQkKItUJDhQi4QkhAAAAItI" +
+                "+FFQUv8VmHBnAI2MJIAAAADoAAMGAItMJCiLxyvBi0wkLJkrwmoAi/iLwyvBjUwkNJkrwovY0f/R++jEKwYAVY2MJIQAAADo" +
+                "OAMGAIuEJIAAAACNU/2LSPhRUFKLVCQ8jUcDjUwkPFD/UmSNjCSAAAAA6J8CBgBo////AI1MJDTofisGAFWNjCSEAAAA6PIC" +
+                "BgCLhCSAAAAAi1QkMItI+FFQU1eNTCRA/1JkjYwkgAAAAOhfAgYAi0QkfI1MJDBQ6CEqBgCLTCQUUY1MJDTowCoGAItEJBCF" +
+                "wHQDi0AEi1QkNFBS6KEpBgCLhCSIAAAAi5wkhAAAAItMJGRQU1GNvhwHAAD/FYRwZwBQi8/ojTAGAI1UJBhXUugL4P3/i45w" +
+                "BwAAi4ZsBwAAi5QkkAAAAIPECImOOAcAAI2ORAcAAFXHhiwHAACJiAg9iYYwBwAAiZ40BwAAiZY8BwAA6P0CBgCNTCRgx4Yk" +
+                "BwAAAQAAAOjiLQYAv0wgagCNTCQgiXwkIOhwMAYAvjwXagCNTCQYiXQkIIl8JBjoWjAGAI1MJDCJdCQY6A4oBgCNTCRA6AUo" +
+                "BgBfXl0zwFuDxGTCFACQkJCQkJCQkJCQ") },
+            { 0xCBAE18, Convert.FromBase64String(
+                "g+xkU1VWi/FXg74kBwAAAXUNg8j/X15dW4PEZMIUAI1MJEDoby0GAI1MJDDoZi0GALjoyWcAM+2JRCQYiUQkIIuGVAcAAIls" +
+                "JByJbCQkOWgcdUu/zFhqAI1MJCCJfCQg6Lk2BgC+vE9qAI1MJBiJdCQgiXwkGOijNgYAjUwkMIl0JBjoVy4GAI1MJEDoTi4G" +
+                "AIPI/19eXVuDxGTCFABWjUwkZOhkMwYAi1YcjUwkUFFS/xWErcsAi7wkiAAAADv9fROLRCRci0wkVCvBiYQkiAAAAIv4i1wk" +
+                "ZI1EJGD32BvAI8NQ/xUwo8sAUI1MJETobS0GAIucJIQAAACLRCRkV1NQ/xU4o8sAUI1MJCTotTUGAI1GTDvFdQQzwOsDi0AE" +
+                "i05gUFHoiC4GAItUJCSJRCQQjUQkIPfYG8AjwotUJERQUuhrLgYAi45wBwAAi5ZsBwAAi+iNRlyFwHQDi0AEaCAAzABRUlCL" +
+                "RCRUV1NqAGoAUP8VNKPLAIXtdAOLbQSLTCREVVHoKC4GAItEJBCFwHQDi0AEi1ZgUFLoEy4GAItEJGRTV1D/FTijywBQjUwk" +
+                "HOgRNQYAjUwkGI1UJCBRUui7zv3/i4QkhAAAAIPECIXAfBVQi4QkhAAAAI1MJBxQUejq7fr/6xiZM8IrwouUJIAAAABQjUQk" +
+                "HFJQ6GDv+v+LVCRwjUQkbIPEDPfYG8AjwlD/FTCjywBQjUwkNOg/LAYAi0wkHI1EJBj32BvAI8GLTCQ0UFHody0GAGoBjUwk" +
+                "NIlEJBTocS4GAI2WBAcAAI1MJDBSiUQkGOiwLQYAi2wkeI2MJIAAAABViYQkgAAAAOg2BgYAjUQkKItUJDhQi4QkhAAAAItI" +
+                "+FFQUv8VTKPLAI2MJIAAAADooAUGAItMJCiLxyvBi0wkLJkrwmoAi/iLwyvBjUwkNJkrwovY0f/R++hkLgYAVY2MJIQAAADo" +
+                "2AUGAIuEJIAAAACNU/2LSPhRUFKLVCQ8jUcDjUwkPFD/UmSNjCSAAAAA6D8FBgBo////AI1MJDToHi4GAFWNjCSEAAAA6JIF" +
+                "BgCLhCSAAAAAi1QkMItI+FFQU1eNTCRA/1JkjYwkgAAAAOj/BAYAi0QkfI1MJDBQ6MEsBgCLTCQUUY1MJDToYC0GAItEJBCF" +
+                "wHQDi0AEi1QkNFBS6EEsBgCLhCSIAAAAi5wkhAAAAItMJGRQU1GNvhwHAAD/FTijywBQi8/oLTMGAI1UJBhXUugbzv3/i45w" +
+                "BwAAi4ZsBwAAi5QkkAAAAIPECImOOAcAAI2ORAcAAFXHhiwHAACJiAg9iYYwBwAAiZ40BwAAiZY8BwAA6J0FBgCNTCRgx4Yk" +
+                "BwAAAQAAAOiCMAYAv8xYagCNTCQgiXwkIOgQMwYAvrxPagCNTCQYiXQkIIl8JBjo+jIGAI1MJDCJdCQY6K4qBgCNTCRA6KUq" +
+                "BgBfXl0zwFuDxGTCFACQkJCQkJCQkJCQ") },
+            { 0x67C65C, Convert.FromBase64String(
+                "g+xkU1VWi/FXg74kBwAAAXUNg8j/X15dW4PEZMIUAI1MJEDoby0GAI1MJDDoZi0GALjoyWcAM+2JRCQYiUQkIIuGVAcAAIls" +
+                "JByJbCQkOWgcdUu/zFhqAI1MJCCJfCQg6Lk2BgC+vE9qAI1MJBiJdCQgiXwkGOijNgYAjUwkMIl0JBjoVy4GAI1MJEDoTi4G" +
+                "AIPI/19eXVuDxGTCFABWjUwkZOhkMwYAi1YcjUwkUFFS/xX8xWcAi7wkiAAAADv9fROLRCRci0wkVCvBiYQkiAAAAIv4i1wk" +
+                "ZI1EJGD32BvAI8NQ/xV8wGcAUI1MJETobS0GAIucJIQAAACLRCRkV1NQ/xWEwGcAUI1MJCTotTUGAI1GTDvFdQQzwOsDi0AE" +
+                "i05gUFHoiC4GAItUJCSJRCQQjUQkIPfYG8AjwotUJERQUuhrLgYAi45wBwAAi5ZsBwAAi+iNRlyFwHQDi0AEaCAAzABRUlCL" +
+                "RCRUV1NqAGoAUP8VgMBnAIXtdAOLbQSLTCREVVHoKC4GAItEJBCFwHQDi0AEi1ZgUFLoEy4GAItEJGRTV1D/FYTAZwBQjUwk" +
+                "HOgRNQYAjUwkGI1UJCBRUui7zv3/i4QkhAAAAIPECIXAfBVQi4QkhAAAAI1MJBxQUejq7fr/6xiZM8IrwouUJIAAAABQjUQk" +
+                "HFJQ6GDv+v+LVCRwjUQkbIPEDPfYG8AjwlD/FXzAZwBQjUwkNOg/LAYAi0wkHI1EJBj32BvAI8GLTCQ0UFHody0GAGoBjUwk" +
+                "NIlEJBTocS4GAI2WBAcAAI1MJDBSiUQkGOiwLQYAi2wkeI2MJIAAAABViYQkgAAAAOg2BgYAjUQkKItUJDhQi4QkhAAAAItI" +
+                "+FFQUv8VmMBnAI2MJIAAAADooAUGAItMJCiLxyvBi0wkLJkrwmoAi/iLwyvBjUwkNJkrwovY0f/R++hkLgYAVY2MJIQAAADo" +
+                "2AUGAIuEJIAAAACNU/2LSPhRUFKLVCQ8jUcDjUwkPFD/UmSNjCSAAAAA6D8FBgBo////AI1MJDToHi4GAFWNjCSEAAAA6JIF" +
+                "BgCLhCSAAAAAi1QkMItI+FFQU1eNTCRA/1JkjYwkgAAAAOj/BAYAi0QkfI1MJDBQ6MEsBgCLTCQUUY1MJDToYC0GAItEJBCF" +
+                "wHQDi0AEi1QkNFBS6EEsBgCLhCSIAAAAi5wkhAAAAItMJGRQU1GNvhwHAAD/FYTAZwBQi8/oLTMGAI1UJBhXUugbzv3/i45w" +
+                "BwAAi4ZsBwAAi5QkkAAAAIPECImOOAcAAI2ORAcAAFXHhiwHAACJiAg9iYYwBwAAiZ40BwAAiZY8BwAA6J0FBgCNTCRgx4Yk" +
+                "BwAAAQAAAOiCMAYAv8xYagCNTCQgiXwkIOgQMwYAvrxPagCNTCQYiXQkIIl8JBjo+jIGAI1MJDCJdCQY6K4qBgCNTCRA6KUq" +
+                "BgBfXl0zwFuDxGTCFACQkJCQkJCQkJCQ") },
+        };
+
+        /// <inheritdoc/>
+        public override string Name => "Tabellen und Ergebnisse rutschen zeilenweise herein wie in der Verlängerung";
+        /// <inheritdoc/>
+        public override string Title => "Hereingleitende Tabellen";
+        /// <inheritdoc/>
+        public override PatchGroup Group => PatchGroup.Look;
+        /// <inheritdoc/>
+        public override uint Flag => 1073741824;
+        /// <inheritdoc/>
+        public override IEnumerable<byte?[]> Patterns => new[] { Paint, Rows, ThreadOriginal, ThreadPatched, FrameOriginal, FramePatched, SetupOriginal, SetupPatched, Ftol, BeginThread };
+
+        /// <summary>The code moved to <paramref name="va"/> with the table's 14 addresses, filled up with int3.</summary>
+        internal static byte[] PatchedBytes(uint va, uint[] table)
+        {
+            byte[] code = Enumerable.Repeat(Fill, UnusedSize).ToArray();
+            Code.CopyTo(code, 0);
+            foreach (int at in Absolute)
+                BitConverter.GetBytes(BitConverter.ToUInt32(code, at) + va).CopyTo(code, at);
+            for (int i = 0; i < table.Length; i++)
+                BitConverter.GetBytes(table[i]).CopyTo(code, Table + 4 * i);
+            return code;
+        }
+
+        /// <summary>The post with the frame message's variable <paramref name="message"/>, original or patched.</summary>
+        internal static byte[] Post(bool patched, byte[] message)
+        {
+            byte[] post = (patched ? PostPatched : PostOriginal).Replace("????????", "00000000").Hex();
+            message.CopyTo(post, 1);
+            return post;
+        }
+
+        // A jump or call (op) at at to target, as bytes; nops behind it up to size.
+        private static byte[] Branch(byte op, long at, long target, int size, byte[] before = null)
+        {
+            byte[] head = before ?? new byte[0];
+            byte[] bytes = Enumerable.Repeat((byte)0x90, size).ToArray();
+            head.CopyTo(bytes, 0);
+            bytes[head.Length] = op;
+            BitConverter.GetBytes((int)(target - (at + head.Length + 5))).CopyTo(bytes, head.Length + 1);
+            return bytes;
+        }
+
+        // Where the only match of one of the patterns starts, or -1.
+        private static long Once(byte[] image, params byte?[][] patterns)
+        {
+            List<long> found = patterns.SelectMany(p => FindAll(image, p)).ToList();
+            return found.Count == 1 ? found[0] : -1;
+        }
+
+        /// <inheritdoc/>
+        public override Site[] Find(byte[] image) => Find(image, Originals);
+
+        /// <summary>The places in <paramref name="image"/>, as <see cref="Find(byte[])"/>, with the unused function's original bytes by the import entry of timeGetTime from <paramref name="originals"/>.</summary>
+        internal static Site[] Find(byte[] image, IDictionary<uint, byte[]> originals)
+        {
+            long paint = Once(image, Paint), rows = Once(image, Rows), thread = Once(image, ThreadOriginal, ThreadPatched);
+            long endThread = Once(image, FrameOriginal, FramePatched), setup = Once(image, SetupOriginal, SetupPatched);
+            long ftol = Once(image, Ftol), begin = Once(image, BeginThread);
+            PeFile pe = PeFile.Read(image);
+            if (new[] { paint, rows, thread, endThread, setup, ftol, begin }.Contains(-1) || pe == null)
+                return null;
+            long frame = endThread + FrameAt, post = thread + PostAt, draw = frame + 0x10;
+            bool isPatched = image[frame] == Jmp;
+            // the handler calls the frame; the three places agree
+            if (Target(image, thread + ThreadFrameCall) != frame || isPatched != (image[setup] == Jmp) || isPatched != (image[post + 5] == Lock))
+                return null;
+            long unused;
+            if (isPatched)
+                unused = Target(image, frame) - Frame;
+            else
+            {
+                unused = Once(image, UnusedHead);
+                List<long> tail = unused < 0 ? null : FindAll(image.Slice(unused, UnusedSize + 8), UnusedTail);
+                // the setup's call draws the table at once, with the function right behind the frame's "ret 4"
+                if (tail == null || tail.Count != 1 || tail[0] != UnusedSize - 0x10 || Target(image, setup + 2) != draw)
+                    return null;
+            }
+            uint[] imports = Imports.Select(name => pe.Imports.TryGetValue(name, out uint entry) ? entry : 0).ToArray();
+            long[] functions =
+            {
+                Target(image, paint + PaintSelectCall), Target(image, rows + FillCall), Target(image, rows + CellsCall), Target(image, rows + RowCall),
+                paint, ftol, endThread, begin, thread, setup + 7,
+            };
+            long[] vas = functions.Concat(new[] { frame, unused }).Select(o => pe.VaAt(o)).ToArray();
+            if (imports.Contains(0u) || vas.Contains(-1))
+                return null;
+            uint[] table = imports.Concat(vas.Take(functions.Length).Select(va => (uint)va)).ToArray();
+            uint at = (uint)vas[vas.Length - 1];
+            byte[] original = isPatched ? (originals.TryGetValue(imports[0], out byte[] kept) ? kept : null) : image.Slice(unused, UnusedSize);
+            if (original == null)
+                return null;
+            byte[] message = image.Slice(post + 1, 4);
+            Site[] sites =
+            {
+                new Site { Offset = unused, Original = original, Patched = PatchedBytes(at, table) },
+                new Site { Offset = frame, Original = "C204009090".Hex(), Patched = Branch(Jmp, frame, unused + Frame, 5) },
+                new Site { Offset = setup, Original = Branch(0xE8, setup, draw, 7, new byte[] { 0x8B, 0xCE }), Patched = Branch(Jmp, setup, unused + Start, 7) },
+                new Site { Offset = post, Original = Post(false, message), Patched = Post(true, message) },
+            };
+            foreach (Site site in sites)
+                site.IsPatched = isPatched;
+            return sites.All(s => image.Slice(s.Offset, s.Original.Length).SequenceEqual(isPatched ? s.Patched : s.Original)) ? sites : null;
         }
     }
 

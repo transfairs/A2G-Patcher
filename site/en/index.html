@@ -59,7 +59,7 @@
 <section id="patches" class="section">
   <div class="wrap">
     <h2 class="section-title"><span>01</span>The patches</h2>
-    <p class="intro">Groups in the window: under <b>Patches</b>, the “<b>Spielfehler</b>” switch fixes sixteen of the game's bugs at once; next to it are patch 1.01 and the patches against crashes and problems with current Windows (videos, audio device), the outro under VMware and the upper limit for the bank balance. <b>Balancing</b> changes how the game plays. Under <b>Texte</b> are the euro, today’s names and terms and the quiz questions, for every release. Four more patches are for the GOG release only.</p>
+    <p class="intro">Groups in the window: under <b>Patches</b>, the “<b>Spielfehler</b>” switch fixes seventeen of the game's bugs at once; next to it are patch 1.01 and the patches against crashes and problems with current Windows (videos, audio device), the outro under VMware and the upper limit for the bank balance. <b>Balancing</b> changes how the game plays, <b>Optik</b> how it looks: tables slide in as in the “Verlängerung”. Under <b>Texte</b> are the euro, today’s names and terms and the quiz questions, for every release. Four more patches are for the GOG release only.</p>
     <div class="cards">
       <article class="card">
         <div class="card-head">
@@ -132,6 +132,14 @@
         </div>
         <h3>Readable club names in the cup draw</h3>
         <p>On current Windows and under Wine, the club names in the cup draw video come out twice as wide, half as high and dotted, because the game expects a picture with 16&nbsp;bits per pixel and gets 32. The patch asks for the picture in 16&nbsp;bits explicitly.</p>
+      </article>
+      <article class="card">
+        <div class="card-head">
+          <span class="tag tag-fix">Spielfehler</span>
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16M4 10h10M4 15h10M4 20h10M19 9v12"/></svg>
+        </div>
+        <h3>Vertical headings beside the tables</h3>
+        <p>Beside the tables the game shows the competition as a vertical heading (“Bundesliga”). On current Windows and under Wine a black bar stands there, because the game can only turn the heading in pictures with 16&nbsp;bits per pixel and gets 32. The patch turns it at any colour depth.</p>
       </article>
       <article class="card">
         <div class="card-head">
@@ -299,6 +307,14 @@
         <h3>More events around the manager</h3>
         <p>The events of the manager’s private life are drawn from the wrong table, so 25 of their 39 cases never come. With their own table they join in: suspicion of rioting with hooligans, a national order, a book of his own, a microphone that records every word, and fans honking at night or throwing tomatoes while the board has little trust in the manager. The known ones come less often.</p>
         <p>Six cases had no working code in the game and get it: a panel debate about standing room, an anonymous caller who, paid from the manager’s own money, offers to wreck the office of another human player’s club, an inheritance of 100&nbsp;shares of the arch rival, respect from a journalist who can’t stand the manager, the vote for player of the month among the three best players of the last four match days, and an affair with the wife of a referee, who then holds it against the club.</p>
+      </article>
+      <article class="card">
+        <div class="card-head">
+          <span class="tag tag-opt">Optik</span>
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18M9 10h12M13 15h8M17 20h4"/><path d="M3 10l3 0M3 15l6 0"/></svg>
+        </div>
+        <h3>Tables slide in as in the “Verlängerung”</h3>
+        <p>“ANSTOSS 2: Verlängerung!” builds up tables and results with an animation: the header rises, then the rows glide in from the right one after another, 50&nbsp;ms apart, slowing down as they arrive. Anstoss 2 Gold still has everything for it, but shows the table at once. The patch brings the animation back.</p>
       </article>
       <article class="card card-text">
         <div class="card-head">
@@ -531,6 +547,13 @@ brakes: jle (7E)                                  →  jmp (EB)</code></pre>
 helper: GetDC / GetDIBits(…, 128×-32, 16 bit) / ReleaseDC / 5-5-5 → 5-6-5 if needed / ret C</code></pre>
       </details>
       <details class="tech-item">
+        <summary><b>Table headings</b><span>Turned at 16 bits per pixel only</span></summary>
+        <p>The game writes the heading beside a table horizontally into a bitmap and turns it by a quarter with two functions: <code>GetBitmapBits</code>, the pixels moved one by one as 16-bit words, <code>SetBitmapBits</code>. Both give up unless the bitmaps have 15 or 16&nbsp;bits per pixel, and the turned bitmap stays black. The patch rewrites both functions in their own bytes for any depth of whole bytes per pixel; at 16&nbsp;bits it gives what they gave before:</p>
+<pre><code>left  (+0):   GetObjectA of both bitmaps / same depth, fitting sizes / GetBitmapBits /
+              each pixel (B bytes) to row w-1-x, column y / SetBitmapBits
+right (+140): the same to row x, column h-1-y</code></pre>
+      </details>
+      <details class="tech-item">
         <summary><b>Calculation</b><span>A field never cleared</span></summary>
         <p>The constructor of the calculation screen sets the selection “Ermittlung der Zahlen” (how the figures are computed) to 0, but not the “Darstellung” (display) one right next to it. With a large value, drawing the list reads past its end, the error vanishes inside the window call, and the screen stays half built and invisible. The patch clears both, in the same 11&nbsp;bytes:</p>
 <pre><code>mov word [esi+10D48],0 / mov eax,esi  →  mov eax,esi / and dword [esi+10D46],0 / nop / nop</code></pre>
@@ -601,6 +624,14 @@ sort: selection with three copy loops       →  bubble sort, the routine in fro
         <summary><b>Fish poisoning</b><span>Event 0 of the referee events</span></summary>
         <p>The injury is entered by a small function that only the referee events call: event&nbsp;0 is the fish poisoning, event&nbsp;1 the fall down the escalator (28&nbsp;days, as reported). The days come from the table of injury kinds, 7 for a fish poisoning. The patch gives event&nbsp;0 21&nbsp;days, in the function’s bytes and five of the ten filler bytes behind it.</p>
 <pre><code>movzx dx,byte [eax*2+days] / mov [ecx+44],dx  →  test eax,eax / … / jne / mov dl,21 / mov [ecx+44],dx</code></pre>
+      </details>
+      <details class="tech-item">
+        <summary><b>Sliding tables</b><span>A frame that is only <code>ret 4</code></span></summary>
+        <p>The table window still has the fields and speeds of <code>verl.exe</code>’s animation, the thread that sends a message for the next frame every 10&nbsp;ms, and its handler. The frame itself is a <code>ret 4</code>, though, and the setup draws the table at once where <code>verl.exe</code> starts the thread. The patch writes the frame and the start of <code>verl.exe</code> anew (<code>tools/slide.S</code>, the same code as A2G-Linux’s <code>src/a2slide.S</code>): each row moves by its distance times sin(progress&nbsp;·&nbsp;π/2), one row 50&nbsp;ms after the one above. The code goes into a function nothing refers to; its table gets the game’s addresses from the calls around the places.</p>
+        <p>The thread never ran in Gold. It counts a frame as pending only after sending it; when the game was faster, the count got stuck and the table stopped halfway in. As with the arrows, it now counts first.</p>
+<pre><code>frame:  ret 4                        →  jmp code
+setup:  mov ecx,esi / call at once   →  jmp code+start (Sleep, AfxBeginThread)
+thread: PostMessage / inc [esi+208]  →  lock inc [esi+208] / PostMessage / lock dec if it fails</code></pre>
       </details>
       <details class="tech-item">
         <summary><b>Events</b><span>Signs, jumps and a sound</span></summary>

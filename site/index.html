@@ -59,7 +59,7 @@
 <section id="patches" class="section">
   <div class="wrap">
     <h2 class="section-title"><span>01</span>Die Patches</h2>
-    <p class="intro">Im Fenster in Gruppen: Unter <b>Patches</b> behebt der Schalter „<b>Spielfehler</b>“ sechzehn Fehler des Spiels auf einmal; daneben stehen Patch 1.01 und die Patches gegen Abstürze und Probleme mit aktuellem Windows (Videos, Audiogerät), der Abspann unter VMware sowie die Obergrenze für den Kontostand. Das <b>Balancing</b> ändert, wie das Spiel spielt. Unter <b>Texte</b> stehen Euro, heutige Namen und Begriffe sowie die Quizfragen, für jede Version. Dazu kommen vier Patches nur für die GOG-Version.</p>
+    <p class="intro">Im Fenster in Gruppen: Unter <b>Patches</b> behebt der Schalter „<b>Spielfehler</b>“ siebzehn Fehler des Spiels auf einmal; daneben stehen Patch 1.01 und die Patches gegen Abstürze und Probleme mit aktuellem Windows (Videos, Audiogerät), der Abspann unter VMware sowie die Obergrenze für den Kontostand. Das <b>Balancing</b> ändert, wie das Spiel spielt, die <b>Optik</b>, wie es aussieht: Tabellen gleiten wie in der Verlängerung herein. Unter <b>Texte</b> stehen Euro, heutige Namen und Begriffe sowie die Quizfragen, für jede Version. Dazu kommen vier Patches nur für die GOG-Version.</p>
     <div class="cards">
       <article class="card">
         <div class="card-head">
@@ -132,6 +132,14 @@
         </div>
         <h3>Vereinsnamen bei der Pokalauslosung richtig darstellen</h3>
         <p>Unter aktuellem Windows und unter Wine erscheinen die Vereinsnamen im Video der Pokalauslosung doppelt so breit, halb so hoch und gepunktet, weil das Spiel ein Bild mit 16&nbsp;Bit pro Pixel erwartet und 32 bekommt. Der Patch holt das Bild ausdrücklich mit 16&nbsp;Bit.</p>
+      </article>
+      <article class="card">
+        <div class="card-head">
+          <span class="tag tag-fix">Spielfehler</span>
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16M4 10h10M4 15h10M4 20h10M19 9v12"/></svg>
+        </div>
+        <h3>Senkrechte Überschriften neben den Tabellen richtig darstellen</h3>
+        <p>Neben den Tabellen zeigt das Spiel den Wettbewerb als senkrechte Überschrift („Bundesliga“). Unter aktuellem Windows und unter Wine steht dort ein schwarzer Balken, weil das Spiel die Überschrift nur in Bildern mit 16&nbsp;Bit pro Pixel drehen kann und 32 bekommt. Der Patch dreht sie in jeder Farbtiefe.</p>
       </article>
       <article class="card">
         <div class="card-head">
@@ -299,6 +307,14 @@
         <h3>Weitere Ereignisse rund um den Manager</h3>
         <p>Die Ereignisse aus dem Privatleben des Managers werden aus der falschen Tabelle gewürfelt, 25 ihrer 39 Fälle kommen deshalb nie vor. Mit ihrer eigenen Tabelle kommen sie hinzu: der Verdacht, mit Hooligans randaliert zu haben, ein Staatsorden, ein eigenes Buch, ein Mikrofon, das jedes Wort mitschneidet, und Fans, die nachts hupen oder mit Tomaten werfen, wenn der Vorstand dem Manager wenig vertraut. Die bekannten kommen dafür seltener.</p>
         <p>Sechs Fälle hatten im Spiel keinen funktionierenden Code und bekommen ihn: eine Podiumsdiskussion über Stehplätze, ein anonymer Anrufer, der gegen Bezahlung aus dem eigenen Vermögen die Geschäftsstelle eines Mitspielers aufmischen will, die Erbschaft von 100&nbsp;Aktien des Erzrivalen, der Respekt eines Journalisten, der den Manager nicht leiden kann, die Wahl zum Spieler des Monats aus den drei besten Spielern der letzten vier Spieltage und eine Affäre mit der Frau eines Schiedsrichters, der dem Verein das nachträgt.</p>
+      </article>
+      <article class="card">
+        <div class="card-head">
+          <span class="tag tag-opt">Optik</span>
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18M9 10h12M13 15h8M17 20h4"/><path d="M3 10l3 0M3 15l6 0"/></svg>
+        </div>
+        <h3>Tabellen gleiten herein wie in der Verlängerung</h3>
+        <p>„ANSTOSS 2: Verlängerung!“ baut Tabellen und Ergebnisse mit einer Animation auf: Die Kopfzeile schiebt sich hoch, dann gleiten die Zeilen nacheinander von rechts herein, im Abstand von 50&nbsp;ms, und werden zum Ende hin langsamer. Anstoss 2 Gold hat noch alles dafür, zeigt die Tabelle aber sofort ganz an. Der Patch holt die Animation zurück.</p>
       </article>
       <article class="card card-text">
         <div class="card-head">
@@ -531,6 +547,13 @@ brakes: jle (7E)                                  →  jmp (EB)</code></pre>
 helper: GetDC / GetDIBits(…, 128×-32, 16 Bit) / ReleaseDC / ggf. 5-5-5 → 5-6-5 / ret C</code></pre>
       </details>
       <details class="tech-item">
+        <summary><b>Tabellenüberschriften</b><span>Drehen nur mit 16 Bit pro Pixel</span></summary>
+        <p>Das Spiel schreibt die Überschrift neben einer Tabelle waagerecht in eine Bitmap und dreht sie mit zwei Funktionen um eine Vierteldrehung: <code>GetBitmapBits</code>, die Pixel einzeln als 16-Bit-Werte umsetzen, <code>SetBitmapBits</code>. Beide geben auf, wenn die Bitmaps nicht 15 oder 16&nbsp;Bit pro Pixel haben, und die gedrehte Bitmap bleibt schwarz. Der Patch schreibt beide Funktionen in ihren eigenen Bytes neu, für jede Farbtiefe aus ganzen Bytes pro Pixel; mit 16&nbsp;Bit kommt dasselbe heraus wie zuvor:</p>
+<pre><code>links  (+0):   GetObjectA beider Bitmaps / gleiche Tiefe, passende Größen / GetBitmapBits /
+               jedes Pixel (B Bytes) nach Zeile w-1-x, Spalte y / SetBitmapBits
+rechts (+140): dasselbe nach Zeile x, Spalte h-1-y</code></pre>
+      </details>
+      <details class="tech-item">
         <summary><b>Kalkulation</b><span>Ein nicht gelöschtes Feld</span></summary>
         <p>Der Konstruktor des Kalkulationsbildschirms setzt die Auswahl „Ermittlung der Zahlen“ auf 0, die von „Darstellung“ direkt daneben aber nicht. Mit einem großen Wert liest das Zeichnen der Liste über ihr Ende hinaus, der Fehler verschwindet im Fensteraufruf, und der Bildschirm bleibt halb aufgebaut und unsichtbar. Der Patch löscht beide, in denselben 11&nbsp;Bytes:</p>
 <pre><code>mov word [esi+10D48],0 / mov eax,esi  →  mov eax,esi / and dword [esi+10D46],0 / nop / nop</code></pre>
@@ -601,6 +624,14 @@ Sortierung: Auswahl mit drei Kopierschleifen  →  Bubblesort, davor die Routine
         <summary><b>Fischvergiftung</b><span>Ereignis 0 der Schiri-Ereignisse</span></summary>
         <p>Die Verletzung trägt eine kleine Funktion ein, die nur die Schiri-Ereignisse aufrufen: Ereignis&nbsp;0 ist die Fischvergiftung, Ereignis&nbsp;1 der Sturz von der Rolltreppe (28&nbsp;Tage, wie gemeldet). Die Tage kommen aus der Tabelle der Verletzungsarten, für eine Fischvergiftung 7. Der Patch gibt Ereignis&nbsp;0 21&nbsp;Tage, in den Bytes der Funktion und fünf der zehn Füllbytes dahinter.</p>
 <pre><code>movzx dx,byte [eax*2+Tage] / mov [ecx+44],dx  →  test eax,eax / … / jne / mov dl,21 / mov [ecx+44],dx</code></pre>
+      </details>
+      <details class="tech-item">
+        <summary><b>Hereingleitende Tabellen</b><span>Ein Bild, das nur noch <code>ret 4</code> ist</span></summary>
+        <p>Das Tabellenfenster hat noch die Felder und Geschwindigkeiten der Animation aus <code>verl.exe</code>, den Thread, der alle 10&nbsp;ms eine Nachricht für das nächste Bild schickt, und deren Handler. Das Bild selbst ist aber ein <code>ret 4</code>, und die Einrichtung zeichnet die Tabelle sofort, wo <code>verl.exe</code> den Thread startet. Der Patch schreibt Bild und Start aus <code>verl.exe</code> neu (<code>tools/slide.S</code>, derselbe Code wie <code>src/a2slide.S</code> in A2G-Linux): Jede Zeile rückt um ihre Strecke mal sin(Fortschritt&nbsp;·&nbsp;π/2) vor, eine Zeile 50&nbsp;ms nach der darüber. Der Code liegt in einer Funktion, auf die nichts verweist, seine Tabelle bekommt die Adressen des Spiels aus den Aufrufen rund um die Stellen.</p>
+        <p>Der Thread lief in Gold nie. Er zählt ein Bild erst nach dem Abschicken als ausstehend; war das Spiel schneller, blieb der Zähler stehen und die Tabelle auf halbem Weg. Wie bei den Pfeilen zählt er jetzt vorher.</p>
+<pre><code>Bild:       ret 4                        →  jmp Code
+Einrichtung: mov ecx,esi / call sofort   →  jmp Code+Start (Sleep, AfxBeginThread)
+Thread:     PostMessage / inc [esi+208]  →  lock inc [esi+208] / PostMessage / bei Fehler lock dec</code></pre>
       </details>
       <details class="tech-item">
         <summary><b>Ereignisse</b><span>Vorzeichen, Sprünge und ein Klang</span></summary>

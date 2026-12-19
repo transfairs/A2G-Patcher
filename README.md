@@ -5,7 +5,7 @@ Patches for **Anstoss 2 Gold**, switched on and off in one small window, one til
 "Patches": the game's bugs under one switch, patch 1.01, and fixes for crashes, current Windows and the
 outro under VMware.
 
-- **Spielfehler** (Behebt: Geldanlagen, Ereignisse, …), one switch for sixteen bug fixes; each keeps its own places
+- **Spielfehler** (Behebt: Geldanlagen, Ereignisse, …), one switch for seventeen bug fixes; each keeps its own places
   and DLL flag, and the switch counts as on once one of them is applied (an exe patched by an older
   version keeps its fixes, and applying completes the rest):
   - **Geldanlagen** (Wertzuwachs von Geldanlagen nicht mehr vom Kontostand abziehen): the game takes every
@@ -55,6 +55,11 @@ outro under VMware.
   - **Pokalauslosung** (Vereinsnamen bei der Pokalauslosung richtig darstellen): on current Windows and
     under Wine, the club names on the sign in the cup draw video come out twice as wide, half as high and
     dotted.
+  - **Tabellenüberschriften** (Senkrechte Überschriften neben den Tabellen richtig darstellen): beside the
+    tables the game shows the competition as a vertical heading ("Bundesliga"). It writes it horizontally
+    into a bitmap and turns it with two functions that only take 16 bits per pixel; on current Windows and
+    under Wine (32 bits) a black bar stands there instead. The patch rewrites both functions in their own
+    bytes for any colour depth.
   - **Aufstellung** (Knöpfe „A/B“ und „i“ in der Aufstellung an ihrem Platz): picture buttons take their
     size from memory they never cleared before their picture is loaded. In the team lineup before a match,
     "A/B" and "i" are placed by that size, so with old data there they end up shifted or off screen. Seen
@@ -159,6 +164,14 @@ outro under VMware.
   - an affair with the wife of the referee of the last league match, who then holds a grudge against the
     club.
   The honking fans' message names the manager twice and gets his name both times.
+
+"Optik": changes to how the game looks.
+
+- **Tabellen und Ergebnisse rutschen zeilenweise herein wie in der Verlängerung** ("Hereingleitende
+  Tabellen"): "ANSTOSS 2: Verlängerung!" builds up tables and results with an animation: the header rises
+  from its bottom edge, then the rows glide in from the right one after another, 50 ms apart, each slowing
+  down as it arrives. Anstoss 2 Gold still has everything for it, but draws the table at once. The patch
+  brings the animation back.
 
 "Texte": names and terms in the game's texts (`RESDLL.dll`, the event texts and the tips), for every
 release. They take up the Euro patch of 2022 (a `RESDLL.dll` for the 1999 release), change only texts and
@@ -838,6 +851,35 @@ lea ecx,[esp+C] / push 16A8 / push ecx / call 0x619c10 / add esp,8
 `CString::operator=` (`ret 4`) is the first call in `0x619c10`, which the next label (5801 "Woche") calls
 too; the patch takes both targets from there, in either state.
 
+**Sliding tables** (Optik). The table window (header bitmap, up to 40 rows with bitmap, colour strip and
+cells) still has the fields and speeds of `verl.exe`'s animation, the thread that posts a frame message
+every 10 ms (`0x5e9570`) and its handler (`0x5e95e0`), but the frame (`0x5e9af0`) is a `ret 4`, and the
+setup (`0x5e9650`) calls the function that draws the table at once (`0x5e9b00`) where `verl.exe` starts
+the thread. `tools/slide.S` (the same code as A2G-Linux's `src/a2slide.S`) is `verl.exe`'s frame
+(`0x5d24c0`) and start (`0x5d2410`) written anew: each row moves by its distance * sin(progress * pi/2),
+progress = elapsed 10 ms * its speed, one row 50 ms after the one above; each frame blits what moved from
+the memory DC, with the row's colour strip and cells on top; once all has arrived the thread ends and the
+paint function composes the table. The code (824 bytes) goes into `0x60d000`, a function nothing refers
+to (0x450 bytes, not one of the manager events'; GOG and 2007 CD `0x611b90`), filled up with int3; its
+table gets timeGetTime's, CopyRect's, BitBlt's and Sleep's import entries and ten functions of the game,
+each taken from a call around the places (in the DLL the imports are cells filled by `GetProcAddress`):
+
+```
+frame:  ret 4 / nop / nop                    ->  jmp code (frame, ret 4)
+setup:  mov ecx,esi / call draw-at-once      ->  jmp code+2BD (Sleep(arg), end the old thread,
+                                                 AfxBeginThread(thread, this), back behind the call) / nop / nop
+thread: mov eax,[msg] / push 0,0,eax,[esi+1C] / call PostMessageA / test eax,eax / je / inc [esi+208]
+->  mov eax,[msg] / lock inc [esi+208] / push 0,0,eax,[esi+1C] / call PostMessageA / test eax,eax / jne /
+    lock dec [esi+208]
+```
+
+The thread, which never ran in Gold, counted a frame as pending only after posting it; when the game
+handled the frame first, the count stayed 1 and no further frame came, so the table stopped halfway in
+(the same race as with the arrow buttons). It now counts the frame before posting. The unused function's
+original bytes differ between the builds by their addresses, also between GOG's `run.exe` and the 2007
+CD's unpacked one (A2G-Linux unpacks it), which share its address but not the imports; `TableSlide.Originals`
+keeps all three by the build's import entry of timeGetTime for taking the patch back.
+
 ### Texts
 
 The text switches (`TextPatches.cs`, the files in `GameTexts.cs`) need no code of the exe and work the
@@ -1012,7 +1054,7 @@ comes from SysWOW64). `dsound.dll` would work too, but A2G-Scaler uses that name
   16 sound device, 32 disk warning, 64 squad limit, 128 display mode, 256 cup draw, 512 preseason
   calculation, 1024 patch 1.01, 2048 picture buttons, 4096 interviews, 8192 speeches, 16384 negotiation
   counters, 32768 investments, 65536 trainer supply, 131072 money limit, 262144 events, 524288 grade
-  average, 1048576 competence balance, 2097152 event crashes, 4194304 fish poisoning, 8388608 appearances list, 16777216 manager events, 33554432 grade chart, 67108864 referee grudge, 134217728 sound format, 268435456 secondary positions; the
+  average, 1048576 competence balance, 2097152 event crashes, 4194304 fish poisoning, 8388608 appearances list, 16777216 manager events, 33554432 grade chart, 67108864 referee grudge, 134217728 sound format, 268435456 secondary positions, 536870912 table headings, 1073741824 sliding tables; the
   build has all on). Older versions had two or three bytes; the NUL ending their string and its padding
   follow them, so they read as the same flags. The other GOG patches have no flag: they change files on disk, which
   the DLL doesn't. An installed copy that differs from the
