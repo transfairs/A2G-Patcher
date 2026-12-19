@@ -180,7 +180,7 @@ namespace A2GPatch.Tests
                 "Torgrenze auf 15 Tore pro Mannschaft erhöhen",
                 "Unpassende Ansprachen in der Mannschaftssitzung schwächen die Mannschaft",
                 "Neue Trainer: Ex-Spieler ab 33 Jahren, sonst Kompetenz 3 bis 11 statt 2",
-                "Neue Spieler: Nebenposition zufällig statt fest je Hauptposition, jeder Vierte davon mit einer zweiten",
+                "Neue Spieler: Nebenposition meist eine benachbarte statt fest je Hauptposition, jeder Vierte davon mit einer zweiten",
                 "Fischvergiftung nach der Thunfischpizza: drei Wochen Ausfall wie in der Meldung statt einer",
                 "Weitere Ereignisse rund um den Manager: Presse, Fans, Privatleben",
                 "Tabellen und Ergebnisse rutschen zeilenweise herein wie in der Verlängerung",

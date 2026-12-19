@@ -136,13 +136,14 @@ outro under VMware.
   name, aged 30 with competence 2 (goalkeeper trainers aged 35 with 2). They hardly grow, and in the long
   run the strong trainers die out. With the patch former players get on the list from age 33, and a place
   without one comes back with competence 3 to 11, most often around 7, so that trainers with competence 15 keep coming.
-- **Neue Spieler: Nebenposition zufällig statt fest je Hauptposition, jeder Vierte davon mit einer zweiten**
-  ("Nebenpositionen"): new players (youth players and the ones the game makes up) get a secondary
-  position in 40 % of the cases, but always the same one for their main position: a striker only ever
-  gets OM, a right midfielder OM, a left midfielder DM, full-backs MD, and so on. With the patch the
-  secondary position is drawn from all nine field positions other than the main one, and a quarter of
-  those players also get a second one. Goalkeepers stay without, as before; players already in the game
-  keep theirs.
+- **Neue Spieler: Nebenposition meist eine benachbarte statt fest je Hauptposition, jeder Vierte davon mit
+  einer zweiten** ("Nebenpositionen"): new players (youth players and the ones the game makes up) get a
+  secondary position in 40 % of the cases, but always the same one for their main position: a striker only
+  ever gets OM, a right midfielder OM, a left midfielder DM, full-backs MD, and so on. With the patch the
+  secondary position is drawn, in 80 % of the cases from the main position's neighbours on the pitch (a
+  striker OM, LM or RM, a sweeper MD or DM), else from all other field positions, and a quarter of those
+  players also get a second one the same way. Goalkeepers stay without, as before; players already in the
+  game keep theirs.
 - **Fischvergiftung nach der Thunfischpizza: drei Wochen Ausfall wie in der Meldung statt einer**
   ("Fischvergiftung"): the message of this random event says the player is out for three weeks, but the
   game enters a fish poisoning with its usual 7 days. With the patch he misses the three weeks.
@@ -588,26 +589,35 @@ field player (main position `+0x20` not 1) sets `+0x21` from the table `0x6c2948
 players get a second one, in 20 % of those cases, from a switch behind it (LV -> LM, RV -> RM, RM -> RV,
 LM -> LV, the others `random(10) + 1`, which can even be TW); GOG's build lacks it, Patch 1.01 brings it
 back. The patch sends all four places (`0x59ff79`, `0x5a0386`, `0x5a063b`, `0x5a094e`; GOG and 2007 CD
-`0x5a2836`, `0x5a2bb6`, `0x5a2e6b`, `0x5a315e`) to a helper of 83 bytes:
+`0x5a2836`, `0x5a2bb6`, `0x5a2e6b`, `0x5a315e`) to a helper of 86 bytes with a table of each field
+position's neighbours on the pitch, a 16-bit mask per main position (18 bytes):
+
+| main | L | MD | LV | RV | RM | LM | DM | OM | S |
+|---|---|---|---|---|---|---|---|---|---|
+| neighbours | MD DM | L LV RV DM | MD LM | MD RM | RV DM OM | LV DM OM | L MD LM RM OM | DM LM RM S | OM LM RM |
 
 ```
 xor ecx,ecx / mov cl,[esi+20] / mov dl,[ecx+table] / mov [esi+21],dl     (the fourth with edx and al)
 ->  xor ecx,ecx / call helper / jmp +5 / table / nop
-helper: ebx = main / eax = random(8) + 2, one up from the main on / [esi+21] = al /
-        random(100) < 25: eax = random(7) + 2, one up from the lower and from the higher of both on /
-        [esi+22] = al / ret
+helper: ebx = main / [esi+21] = pick / random(100) < 25: [esi+22] = pick / ret
+pick:   edi = positions 2 to 10 / random(100) < 80: edi = neighbours[main] / edi without main /
+        eax = random(11) until eax is in edi and not [esi+21] / ret
 ```
 
 The 40 % stay. The random function (`0x645ed0`) is the one the check right in front of each place calls,
 the table's address stays in the place, so taking the patch back restores it. The helper keeps `ebx`,
 `esi`, `edi` and the stack; `eax`, `ecx` and `edx` were already used by the check's call. In the 1999
-release it goes into the youth players' switch, which it replaces (that place becomes `call helper / jmp`
-behind the switch, the switch's jump table address stays at its end); in GOG's `run.exe` in front of the
-outro speed's data at the end of the import section, zero there; in the DLL into memory of its own. It
-was run in an emulator for every main position and every outcome of the three draws: each of the eight
-other field positions comes up as the first secondary position, each of the remaining seven as the
-second, and nothing else. With Patch 1.01 on, the youth players' place holds 1.01's jump; the patch
-takes it over (and gives it back when it goes while 1.01's section is there), and Patch 1.01 leaves the
+release it goes into the youth players' switch with the neighbours behind it, which they replace (that
+place becomes `call helper / jmp` behind the switch, the switch's jump table address stays at its end); in
+GOG's `run.exe` in front of the outro speed's data at the end of the import section, zero there, the
+neighbours 0x20 bytes in front of it; in the DLL into memory of its own. It was run in an emulator, 20,000
+times for every main position: each of the eight other field positions comes up as a secondary position,
+a neighbour in 85 to 92 % of the cases (80 % plus their share of the rest), a second one in a quarter,
+never the main position or the first again, and `ebx`, `esi`, `edi`, `ebp` and the stack are kept.
+Versions 0.9.0 and 0.10.0 drew from all field positions alike with a helper of 83 bytes at the same place
+(the places' bytes are the same); an exe patched with it counts as patched and is taken back to the
+original byte for byte, switching on again brings the neighbours. With Patch 1.01 on, the youth players'
+place holds 1.01's jump; the patch takes it over (and gives it back when it goes while 1.01's section is there), and Patch 1.01 leaves the
 place alone while the patch holds it, so both can be switched in any order. All places lie outside the
 2007 release's CRC stretches.
 

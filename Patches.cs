@@ -2300,21 +2300,25 @@ namespace A2GPatch
     /// OM -> S, S -> OM. Only the original's youth players get a second one (+22), in 20 of 100 of those
     /// cases, from a switch of its own; GOG's build (1.00) lacks it, <see cref="Patch101"/> brings it back with
     /// a jump from the youth players' place. The patch sends all four to added code that
-    /// draws the secondary position from the nine field positions other than the main one, and in
-    /// <see cref="SecondChance"/> of 100 cases a second one from the remaining eight:
+    /// draws the secondary position, in <see cref="NeighbourChance"/> of 100 cases from the main position's
+    /// neighbours on the pitch (<see cref="Neighbours"/>), else from all field positions other than the main
+    /// one; in <see cref="SecondChance"/> of 100 cases a second one the same way, other than the first:
     /// <code>
     ///   xor ecx,ecx / mov cl,[esi+20] / mov dl,[ecx+table] / mov [esi+21],dl   (edx and al in the fourth)
     ///   ->  xor ecx,ecx / call helper / jmp +5 / table / nop
-    ///   helper: ebx = main / eax = rand(8) + 2, one up from the main on / [esi+21] = al /
-    ///           rand(100) &lt; 25: eax = rand(7) + 2, one up from the lower and from the higher of both on /
-    ///           [esi+22] = al / ret
+    ///   helper: ebx = main / [esi+21] = pick / rand(100) &lt; 25: [esi+22] = pick / ret
+    ///   pick:   edi = positions 2 to 10 / rand(100) &lt; 80: edi = neighbours[main] / edi without main /
+    ///           eax = rand(11) until eax is in edi and not [esi+21] / ret
     /// </code>
     /// The table's address stays in the place, so taking the patch back restores it. The 40 of 100 stay, the
     /// game clears both fields before. rand is the game's own (FUN_00645ed0, the call right in front of every
-    /// place). The helper (83 bytes) goes into the youth players' switch in the original, which it replaces
-    /// (the place there becomes "call helper / jmp behind the switch", the switch's jump table address is
-    /// kept at its end), and else in front of <see cref="SoundFormat"/>'s data in the room at the end of the
-    /// last executable section (GOG's import section), which taking the patch back zeroes again.
+    /// place). The helper (86 bytes) and the neighbours (one 16-bit mask per position) go into the youth
+    /// players' switch in the original, which they replace (the place there becomes "call helper / jmp behind
+    /// the switch", the switch's jump table address is kept at its end), and else in front of
+    /// <see cref="SoundFormat"/>'s data in the room at the end of the last executable section (GOG's import
+    /// section), the neighbours in front of the helper; taking the patch back zeroes them again.
+    /// Versions 0.9.0 and 0.10.0 drew from all field positions alike with a helper of their own (<see cref="HelperCode090"/>)
+    /// at the same place; it counts as patched, so it can be taken back, and switching off and on brings this one.
     /// With <see cref="Patch101"/> on, the youth players' place holds its jump (jmp / nop x9); the patch
     /// takes the place over and gives the jump back when it goes, while <see cref="Patch101"/>'s section is
     /// there. <see cref="Patch101"/> in turn leaves the place alone while it holds this patch's call.
@@ -2323,14 +2327,33 @@ namespace A2GPatch
     {
         /// <summary>Of 100 players with a secondary position, how many get a second one.</summary>
         internal const int SecondChance = 25;
+        /// <summary>Of 100 secondary positions, how many are drawn from the main position's neighbours.</summary>
+        internal const int NeighbourChance = 80;
         /// <summary>The room the helper takes in front of <see cref="SoundFormat"/>'s data.</summary>
         internal const int Room = 0x60;
+        /// <summary>The room the neighbours take in front of the helper there.</summary>
+        internal const int TableRoom = 0x20;
         /// <summary>The length of each place.</summary>
         internal const int PlaceLength = 14;
         /// <summary>The length of the youth players' switch in the original, from behind its check.</summary>
         internal const int SwitchLength = 0x74;
         /// <summary>Where the rand calls' displacements lie in the helper.</summary>
-        internal static readonly int[] RandCalls = { 0x09, 0x20, 0x2F };
+        internal static readonly int[] RandCalls = { 0x11, 0x2E, 0x46 };
+        /// <summary>Where the address of the neighbours (less 4, positions start at 2) lies in the helper.</summary>
+        internal const int TableAddress = 0x3C;
+        /// <summary>Where the rand calls' displacements lie in version 0.9.0's helper.</summary>
+        internal static readonly int[] RandCalls090 = { 0x09, 0x20, 0x2F };
+
+        /// <summary>
+        /// The neighbours of each field position on the pitch, a bit per position, for the main positions 2 to 10
+        /// (positions 1 TW, 2 L, 3 MD, 4 LV, 5 RV, 6 RM, 7 LM, 8 DM, 9 OM, 10 S): L -> MD, DM; MD -> L, LV, RV, DM;
+        /// LV -> MD, LM; RV -> MD, RM; RM -> RV, DM, OM; LM -> LV, DM, OM; DM -> L, MD, LM, RM, OM;
+        /// OM -> DM, LM, RM, S; S -> OM, LM, RM.
+        /// </summary>
+        internal static readonly ushort[] Neighbours = { 0x108, 0x134, 0x088, 0x048, 0x320, 0x310, 0x2CC, 0x5C0, 0x2C0 };
+
+        /// <summary>The neighbours as the helper reads them, two bytes per position.</summary>
+        internal static byte[] NeighbourBytes => Neighbours.SelectMany(n => BitConverter.GetBytes(n)).ToArray();
 
         // push 64 / call rand / add esp,4 / cmp eax,28 / jae: the check in front of every place.
         private static readonly byte?[] Check = { 0x6A, 0x64, 0xE8, null, null, null, null, 0x83, 0xC4, 0x04, 0x83, 0xF8, 0x28, 0x73 };
@@ -2341,6 +2364,26 @@ namespace A2GPatch
         private static readonly byte[][] Store = { new byte[] { 0x88, 0x56, 0x21 }, new byte[] { 0x88, 0x46, 0x21 } };
 
         private static readonly byte[] Helper =
+        {
+            0x53, 0x57, 0x0F, 0xB6, 0x5E, 0x20,                     // push ebx / push edi / movzx ebx,byte [esi+20]
+            0xE8, 0x1B, 0x00, 0x00, 0x00, 0x88, 0x46, 0x21,         // call pick / mov [esi+21],al
+            0x6A, 0x64, 0xE8, 0x00, 0x00, 0x00, 0x00, 0x59,         // rand(100) / pop ecx
+            0x83, 0xF8, SecondChance, 0x73, 0x08,                   // cmp eax,25 / jae done
+            0xE8, 0x06, 0x00, 0x00, 0x00, 0x88, 0x46, 0x22,         // call pick / mov [esi+22],al
+            0x5F, 0x5B, 0xC3,                                       // done: pop edi / pop ebx / ret
+            0xBF, 0xFC, 0x07, 0x00, 0x00,                           // pick: mov edi,7FC (positions 2 to 10)
+            0x6A, 0x64, 0xE8, 0x00, 0x00, 0x00, 0x00, 0x59,         // rand(100) / pop ecx
+            0x83, 0xF8, NeighbourChance, 0x73, 0x08,                // cmp eax,80 / jae any
+            0x0F, 0xB7, 0x3C, 0x5D, 0x00, 0x00, 0x00, 0x00,         // movzx edi,word [ebx*2+neighbours-4]
+            0x0F, 0xB3, 0xDF,                                       // any: btr edi,ebx
+            0x6A, 0x0B, 0xE8, 0x00, 0x00, 0x00, 0x00, 0x59,         // again: rand(11) / pop ecx
+            0x3A, 0x46, 0x21, 0x74, 0xF3,                           // cmp al,[esi+21] / je again
+            0x0F, 0xA3, 0xC7, 0x73, 0xEE,                           // bt edi,eax / jnc again
+            0xC3,                                                   // ret
+        };
+
+        // Version 0.9.0's helper: the first from the eight other field positions, the second from the seven left.
+        private static readonly byte[] Helper090 =
         {
             0x53, 0x57, 0x0F, 0xB6, 0x5E, 0x20,                     // push ebx / push edi / movzx ebx,byte [esi+20]
             0x6A, 0x08, 0xE8, 0x00, 0x00, 0x00, 0x00, 0x83, 0xC4, 0x04, // rand(8)
@@ -2356,14 +2399,30 @@ namespace A2GPatch
             0x5F, 0x5B, 0xC3,                                       // done: pop edi / pop ebx / ret
         };
 
+        /// <summary>The helper's length.</summary>
+        internal static int HelperLength => Helper.Length;
+
         private static byte?[] Code(params byte?[][] parts) => parts.SelectMany(p => p).ToArray();
         private static byte?[] D(long? value) => value.HasValue ? Exact(BitConverter.GetBytes((uint)value.Value)) : new byte?[4];
 
-        /// <summary>The helper calling rand <paramref name="rand"/> bytes behind the helper's start; null leaves the calls open.</summary>
-        internal static byte?[] HelperCode(long? rand)
+        /// <summary>
+        /// The helper calling rand <paramref name="rand"/> bytes behind the helper's start and reading the neighbours
+        /// at the address <paramref name="neighbours"/>; null leaves the calls or the address open.
+        /// </summary>
+        internal static byte?[] HelperCode(long? rand, long? neighbours)
         {
             byte?[] code = Exact(Helper);
             foreach (int call in RandCalls)
+                D(rand - (call + 4)).CopyTo(code, call);
+            D(neighbours - 4).CopyTo(code, TableAddress);
+            return code;
+        }
+
+        /// <summary>Version 0.9.0's helper calling rand <paramref name="rand"/> bytes behind its start; null leaves the calls open.</summary>
+        internal static byte?[] HelperCode090(long? rand)
+        {
+            byte?[] code = Exact(Helper090);
+            foreach (int call in RandCalls090)
                 D(rand - (call + 4)).CopyTo(code, call);
             return code;
         }
@@ -2384,13 +2443,21 @@ namespace A2GPatch
             Exact(0x83, 0xC4, 0x04, 0xFE, 0xC0, 0x88, 0x46, 0x22, 0x8A, 0x46, 0x22, 0x8A, 0x4E, 0x20, 0x3A, 0xC1, 0x75, 0x04, 0xC6, 0x46, 0x22, 0x00,
                 0x8A, 0x4E, 0x22, 0x8A, 0x46, 0x21, 0x3A, 0xC8, 0x75, 0x04, 0xC6, 0x46, 0x22, 0x00));
 
-        /// <summary>The switch patched: call helper / jmp behind / the helper / filler / the jump table's address.</summary>
-        internal static byte?[] PatchedSwitch(long? rand, long? jumps)
-        {
-            byte?[] start = Exact(0xE8, 0x02, 0x00, 0x00, 0x00, 0xEB, SwitchLength - 7);
-            byte?[] helper = HelperCode(rand - 7);
-            return Code(start, helper, Exact(Enumerable.Repeat((byte)0xCC, SwitchLength - 4 - start.Length - helper.Length).ToArray()), D(jumps));
-        }
+        private static readonly byte?[] SwitchStart = Exact(0xE8, 0x02, 0x00, 0x00, 0x00, 0xEB, SwitchLength - 7);
+
+        // start / code / filler / the jump table's address.
+        private static byte?[] Switch(byte?[] code, long? jumps) =>
+            Code(SwitchStart, code, Exact(Enumerable.Repeat((byte)0xCC, SwitchLength - 4 - SwitchStart.Length - code.Length).ToArray()), D(jumps));
+
+        /// <summary>
+        /// The switch patched at the address <paramref name="va"/>: call helper / jmp behind / the helper / the neighbours /
+        /// filler / the jump table's address; rand lies <paramref name="rand"/> bytes behind the switch's start.
+        /// </summary>
+        internal static byte?[] PatchedSwitch(long? rand, long? va, long? jumps) =>
+            Switch(Code(HelperCode(rand - 7, va + 7 + Helper.Length), Exact(NeighbourBytes)), jumps);
+
+        /// <summary>The switch as version 0.9.0 patched it: call helper / jmp behind / its helper / filler / the jump table's address.</summary>
+        internal static byte?[] PatchedSwitch090(long? rand, long? jumps) => Switch(HelperCode090(rand - 7), jumps);
 
         // The places original, patched, and the youth players' with Patch101's jump (counts as original).
         private const int Hooked = 4;
@@ -2409,10 +2476,11 @@ namespace A2GPatch
             return FindAll(image.Slice(at, PlaceLength), pattern).Count == 1;
         }
         private static readonly byte?[] OriginalSwitchPattern = Code(Check, Exact(SwitchLength), OriginalSwitch(null, null, null));
-        private static readonly byte?[] PatchedSwitchPattern = Code(Check, Exact(SwitchLength), PatchedSwitch(null, null));
+        private static readonly byte?[] PatchedSwitchPattern = Code(Check, Exact(SwitchLength), PatchedSwitch(null, null, null));
+        private static readonly byte?[] PatchedSwitch090Pattern = Code(Check, Exact(SwitchLength), PatchedSwitch090(null, null));
 
         /// <inheritdoc/>
-        public override string Name => "Neue Spieler: Nebenposition zufällig statt fest je Hauptposition, jeder Vierte davon mit einer zweiten";
+        public override string Name => "Neue Spieler: Nebenposition meist eine benachbarte statt fest je Hauptposition, jeder Vierte davon mit einer zweiten";
         /// <inheritdoc/>
         public override string Title => "Nebenpositionen";
         /// <inheritdoc/>
@@ -2420,14 +2488,17 @@ namespace A2GPatch
         /// <inheritdoc/>
         public override uint Flag => 268435456;
         /// <inheritdoc/>
-        public override IEnumerable<byte?[]> Patterns => PlacePatterns.Concat(new[] { OriginalSwitchPattern, PatchedSwitchPattern });
+        public override IEnumerable<byte?[]> Patterns => PlacePatterns.Concat(new[] { OriginalSwitchPattern, PatchedSwitchPattern, PatchedSwitch090Pattern });
 
-        /// <summary>Where the helper goes in the last executable section: in front of <see cref="SoundFormat"/>'s data's room; -1 if there's no room.</summary>
+        /// <summary>
+        /// Where the helper goes in the last executable section: in front of <see cref="SoundFormat"/>'s data's room,
+        /// with the neighbours' room in front of it; -1 if there's no room.
+        /// </summary>
         internal static long HelperAt(PeFile pe)
         {
             PeFile.Section last = CupDraw.LastSection(pe);
             long at = last == null ? -1 : CupDraw.HelperAt(last) - InterviewEffects.StubSize - SoundFormat.DataRoom - Room;
-            return last != null && at >= last.Raw ? at : -1;
+            return last != null && at - TableRoom >= last.Raw ? at : -1;
         }
 
         private static byte[] Values(byte?[] code) => code.Select(b => b.Value).ToArray();
@@ -2447,6 +2518,7 @@ namespace A2GPatch
                 }
             }
             List<long> originalSwitch = FindAll(image, OriginalSwitchPattern), patchedSwitch = FindAll(image, PatchedSwitchPattern);
+            patchedSwitch.AddRange(FindAll(image, PatchedSwitch090Pattern));
             int switches = originalSwitch.Count + patchedSwitch.Count;
             if (pe == null || switches > 1 || places.Count != (switches == 1 ? 3 : 4) || kinds.Count(k => k == Hooked) > 1)
                 return null;
@@ -2462,17 +2534,25 @@ namespace A2GPatch
             long helperVa = helper < 0 ? -1 : pe.VaAt(helper);
             if (helperVa < 0)
                 return null;
-            byte[] helperCode = Values(HelperCode(rand - helperVa));
 
+            // The helper's site, and how 0.9.0 left it.
             List<Site> sites = new List<Site>();
+            byte[] patched090;
             if (switches == 1)
             {
                 long at = helper - 7, va = helperVa - 7;
                 uint jumps = BitConverter.ToUInt32(image, (int)at + (isPatched ? SwitchLength - 4 : 0x2D));
-                sites.Add(new Site { Offset = at, Original = Values(OriginalSwitch(rand - va, table, jumps)), Patched = Values(PatchedSwitch(rand - va, jumps)), IsPatched = isPatched });
+                sites.Add(new Site { Offset = at, Original = Values(OriginalSwitch(rand - va, table, jumps)), Patched = Values(PatchedSwitch(rand - va, va, jumps)), IsPatched = isPatched });
+                patched090 = Values(PatchedSwitch090(rand - va, jumps));
             }
             else
-                sites.Add(new Site { Offset = helper, Original = new byte[helperCode.Length], Patched = helperCode, IsPatched = isPatched });
+            {
+                // The neighbours, zeros up to the helper, the helper.
+                byte[] code = new byte[TableRoom].Concat(Values(HelperCode(rand - helperVa, helperVa - TableRoom))).ToArray();
+                NeighbourBytes.CopyTo(code, 0);
+                sites.Add(new Site { Offset = helper - TableRoom, Original = new byte[code.Length], Patched = code, IsPatched = isPatched });
+                patched090 = new byte[TableRoom].Concat(Values(HelperCode090(rand - helperVa))).Concat(new byte[Helper.Length - Helper090.Length]).ToArray();
+            }
             for (int i = 0; i < places.Count; i++)
             {
                 int registers = kinds[i] % 2;
@@ -2482,8 +2562,10 @@ namespace A2GPatch
             }
             // Every check calls the same rand, every place reads the same table, and each place holds the version it's expected to:
             // the helper first, so a call never leads to zeros.
+            // 0.9.0's helper counts as patched: taking it back gives the original, switching on again this version.
             bool sameRand = places.All(p => pe.VaAt(Target(image, p - 13)) == rand);
-            return sameRand && sites.All(s => image.Slice(s.Offset, s.Original.Length).SequenceEqual(s.IsPatched ? s.Patched : s.Original)) ? sites.ToArray() : null;
+            bool helperAsIs = isPatched && image.Slice(sites[0].Offset, patched090.Length).SequenceEqual(patched090);
+            return sameRand && sites.Skip(helperAsIs ? 1 : 0).All(s => image.Slice(s.Offset, s.Original.Length).SequenceEqual(s.IsPatched ? s.Patched : s.Original)) ? sites.ToArray() : null;
         }
     }
 

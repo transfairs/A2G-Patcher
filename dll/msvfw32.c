@@ -1575,8 +1575,9 @@ static int PatchSoundFormat(BYTE *base, SIZE_T size)
 // ---- 268435456: secondary positions ---------------------------------------------------------------
 
 // As in Patches.cs (SecondaryPositions): the four functions that create players take a new player's
-// secondary position from a table, one per main position. Each place goes to the helper, which draws it
-// from the nine field positions other than the main one, and in 25 of 100 cases a second one. In the
+// secondary position from a table, one per main position. Each place goes to the helper, which draws it,
+// in 80 of 100 cases from the main position's neighbours on the pitch (kPositionNeighbours), else from the
+// field positions other than the main one, and in 25 of 100 cases a second one the same way. In the
 // original's youth players the switch for that second one is skipped: call helper / jmp behind it. Where
 // patch 1.01 (1024) already jumps from the youth players' place to its own switch, the call replaces the
 // jump; the other way round PatchV101 leaves the place alone. Either order gives the same.
@@ -1591,15 +1592,20 @@ static const WORD kPositionPatched[] = { POSITION_CHECK, 0x0E, 0x33, ANY, 0xE8, 
 static const WORD kPositionSwitch[] = { POSITION_CHECK, POSITION_SWITCH, 0x33, 0xC9, 0x6A, 0x64, 0x8A, 0x4E, 0x20, 0x8A, 0x91 };
 // The youth players' place with the jump of patch 1.01 (which brings back the second position there): taken over.
 static const WORD kPositionHooked[] = { POSITION_CHECK, 0x0E, 0xE9, ANY, ANY, ANY, ANY, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90 };
-// The helper as in Patches.cs; its three calls of rand (displacements at 0x09, 0x20, 0x2F) are left 0.
-static const BYTE kPositionHelper[83] = {
-    0x53, 0x57, 0x0F, 0xB6, 0x5E, 0x20, 0x6A, 0x08, 0xE8, 0x00, 0x00, 0x00, 0x00, 0x83, 0xC4, 0x04,
-    0x83, 0xC0, 0x02, 0x3B, 0xC3, 0x72, 0x01, 0x40, 0x88, 0x46, 0x21, 0x8B, 0xF8, 0x6A, 0x64, 0xE8,
-    0x00, 0x00, 0x00, 0x00, 0x83, 0xC4, 0x04, 0x83, 0xF8, 0x19, 0x73, 0x24, 0x6A, 0x07, 0xE8, 0x00,
-    0x00, 0x00, 0x00, 0x83, 0xC4, 0x04, 0x83, 0xC0, 0x02, 0x8B, 0xCB, 0x8B, 0xD7, 0x3B, 0xCA, 0x72,
-    0x02, 0x87, 0xCA, 0x3B, 0xC1, 0x72, 0x01, 0x40, 0x3B, 0xC2, 0x72, 0x01, 0x40, 0x88, 0x46, 0x22,
-    0x5F, 0x5B, 0xC3 };
-static const SIZE_T kPositionRand[3] = { 0x08, 0x1F, 0x2E };    // the calls
+// The helper as in Patches.cs; its three calls of rand (displacements at 0x11, 0x2E, 0x46) and the address
+// of the neighbours less 4 (at 0x3C) are left 0. The neighbours follow it in the same memory.
+static const BYTE kPositionHelper[86] = {
+    0x53, 0x57, 0x0F, 0xB6, 0x5E, 0x20, 0xE8, 0x1B, 0x00, 0x00, 0x00, 0x88, 0x46, 0x21, 0x6A, 0x64,
+    0xE8, 0x00, 0x00, 0x00, 0x00, 0x59, 0x83, 0xF8, 0x19, 0x73, 0x08, 0xE8, 0x06, 0x00, 0x00, 0x00,
+    0x88, 0x46, 0x22, 0x5F, 0x5B, 0xC3, 0xBF, 0xFC, 0x07, 0x00, 0x00, 0x6A, 0x64, 0xE8, 0x00, 0x00,
+    0x00, 0x00, 0x59, 0x83, 0xF8, 0x50, 0x73, 0x08, 0x0F, 0xB7, 0x3C, 0x5D, 0x00, 0x00, 0x00, 0x00,
+    0x0F, 0xB3, 0xDF, 0x6A, 0x0B, 0xE8, 0x00, 0x00, 0x00, 0x00, 0x59, 0x3A, 0x46, 0x21, 0x74, 0xF3,
+    0x0F, 0xA3, 0xC7, 0x73, 0xEE, 0xC3 };
+static const SIZE_T kPositionRand[3] = { 0x10, 0x2D, 0x45 };    // the calls
+#define POSITION_NEIGHBOURS_AT 0x3C
+// The neighbours of the main positions 2 (L) to 10 (S), a bit per position (1 TW, 2 L, 3 MD, 4 LV, 5 RV,
+// 6 RM, 7 LM, 8 DM, 9 OM, 10 S).
+static const WORD kPositionNeighbours[9] = { 0x108, 0x134, 0x088, 0x048, 0x320, 0x310, 0x2CC, 0x5C0, 0x2C0 };
 
 // Collects the pattern's occurrences (up to max) into found; returns how many there are.
 static int CountAll(BYTE *base, SIZE_T size, const WORD *pattern, SIZE_T n, BYTE **found, int max)
@@ -1633,12 +1639,15 @@ static int PatchPositions(BYTE *base, SIZE_T size)
         if (CallTarget(places[i] + 2) != rand) return DONE;
     if (switches == 1 && CallTarget(youth + 2) != rand) return DONE;
 
-    BYTE *helper = (BYTE *)VirtualAlloc(NULL, sizeof kPositionHelper, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
+    SIZE_T length = sizeof kPositionHelper + sizeof kPositionNeighbours;
+    BYTE *helper = (BYTE *)VirtualAlloc(NULL, length, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
     if (!helper) return DONE;
     Copy(helper, kPositionHelper, sizeof kPositionHelper);
+    Copy(helper + sizeof kPositionHelper, (const BYTE *)kPositionNeighbours, sizeof kPositionNeighbours);
     for (int i = 0; i < 3; i++)
         PutDword(helper + kPositionRand[i] + 1, (DWORD)(rand - (helper + kPositionRand[i] + 5)));
-    FlushInstructionCache(GetCurrentProcess(), helper, sizeof kPositionHelper);
+    PutDword(helper + POSITION_NEIGHBOURS_AT, (DWORD)(ULONG_PTR)(helper + sizeof kPositionHelper - 4));
+    FlushInstructionCache(GetCurrentProcess(), helper, length);
 
     // xor r,r / call helper / jmp +5 / table / nop, as on disk.
     for (int i = 0; i < expected; i++)

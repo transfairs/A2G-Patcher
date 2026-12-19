@@ -55,15 +55,20 @@ namespace A2GPatch.Tests
             // The code section ends at 0x400 + 16 + 4 * 45 + 0x300; the helper's room in front of the CupDraw helper's, the stub's and the data's.
             long end = TestExe.CodeAt + 16 + 4 * 45 + 0x300;
             long helper = ((end - 177) & ~15L) - InterviewEffects.StubSize - SoundFormat.DataRoom - SecondaryPositions.Room;
+            long neighbours = helper - SecondaryPositions.TableRoom;
             long[] places = Enumerable.Range(0, 4).Select(i => TestExe.CodeAt + 16 + 45 * i + 15L).ToArray();
-            Assert.Equal(new[] { helper }.Concat(places), sites.Select(s => s.Offset));
+            Assert.Equal(new[] { neighbours }.Concat(places), sites.Select(s => s.Offset));
             Assert.All(sites, s => Assert.False(s.IsPatched));
-            Assert.Equal(new byte[83], sites[0].Original);
-            Assert.Equal(SecondaryPositions.HelperCode(Va(TestExe.CodeAt) - Va(helper)).Select(b => b.Value), sites[0].Patched);
+            Assert.Equal(new byte[SecondaryPositions.TableRoom + SecondaryPositions.HelperLength], sites[0].Original);
+            Assert.Equal(SecondaryPositions.HelperCode(Va(TestExe.CodeAt) - Va(helper), Va(neighbours)).Select(b => b.Value),
+                sites[0].Patched.Skip(SecondaryPositions.TableRoom));
 
             byte[] patched = Apply(image, sites);
             foreach (int call in SecondaryPositions.RandCalls)
                 Assert.Equal(Va(TestExe.CodeAt), CallVa(patched, helper + call - 1));          // the helper's rand calls the game's
+            Assert.Equal(Va(neighbours) - 4, BitConverter.ToUInt32(patched, (int)helper + SecondaryPositions.TableAddress));
+            Assert.Equal(SecondaryPositions.NeighbourBytes, patched.Slice(neighbours, 18));
+            Assert.Equal(new byte[SecondaryPositions.TableRoom - 18], patched.Slice(neighbours + 18, SecondaryPositions.TableRoom - 18));
             for (int i = 0; i < 4; i++)
             {
                 Assert.Equal(SecondaryPositions.OriginalPlace(pieces[i], Table).Select(b => b.Value), sites[i + 1].Original);
@@ -94,7 +99,10 @@ namespace A2GPatch.Tests
             Assert.Equal(Va(helper), CallVa(patched, at));                                      // call helper / jmp behind the switch
             Assert.Equal(new byte[] { 0xEB, SecondaryPositions.SwitchLength - 7 }, patched.Skip((int)at + 5).Take(2));
             Assert.Equal(Jumps, BitConverter.ToUInt32(patched, (int)at + SecondaryPositions.SwitchLength - 4));
-            Assert.Equal(Va(TestExe.CodeAt), CallVa(patched, helper + 8));
+            Assert.Equal(Va(TestExe.CodeAt), CallVa(patched, helper + 0x10));
+            long neighbours = helper + SecondaryPositions.HelperLength;                           // behind the helper
+            Assert.Equal(Va(neighbours) - 4, BitConverter.ToUInt32(patched, (int)helper + SecondaryPositions.TableAddress));
+            Assert.Equal(SecondaryPositions.NeighbourBytes, patched.Slice(neighbours, 18));
             Assert.All(sites.Skip(1), s => Assert.Equal(Va(helper), CallVa(patched, s.Offset + 2)));
 
             Site[] again = Positions.Find(patched);
@@ -109,7 +117,7 @@ namespace A2GPatch.Tests
             byte[] image = Exe(pieces);
             Site[] sites = Positions.Find(image);
 
-            Assert.Equal(7, Positions.Patterns.Count());
+            Assert.Equal(8, Positions.Patterns.Count());
             Assert.Null(Positions.Find(GameCode.Exe(image.Skip((int)TestExe.CodeAt).ToArray())));       // no exe
             Assert.Null(Positions.Find(Exe(new[] { Ecx, Ecx, Edx })));                              // a place missing
             Assert.Null(Positions.Find(Exe(new[] { Switch, Ecx, Ecx, Ecx, Edx })));                 // one too many
@@ -120,6 +128,65 @@ namespace A2GPatch.Tests
             Assert.Null(Positions.Find(image.With((int)sites[0].Offset + 80, 1)));                  // the helper's room taken
             Assert.Null(Positions.Find(Exe(pieces, 0x40)));                                         // no room
             Assert.Null(Positions.Find(image.With(TestExe.SectionsAt + 40 + 36, 0x40000040)));     // no code section
+        }
+
+        [Fact]
+        public void Neighbours_AreTheFieldPositionsBesideEachOne()
+        {
+            string[] names = { "", "TW", "L", "MD", "LV", "RV", "RM", "LM", "DM", "OM", "S" };
+            string[] expected = { "MD DM", "L LV RV DM", "MD LM", "MD RM", "RV DM OM", "LV DM OM", "L MD RM LM OM", "RM LM DM S", "RM LM OM" };
+            for (int main = 2; main <= 10; main++)
+            {
+                int mask = SecondaryPositions.Neighbours[main - 2];
+                string found = string.Join(" ", Enumerable.Range(0, 16).Where(p => (mask >> p & 1) == 1).Select(p => names[p]).ToArray());
+                Assert.Equal(expected[main - 2], found);
+            }
+        }
+
+        // ---- the helper of version 0.9.0 ----
+
+        // The helper's site as 0.9.0 left it: at its place in front of the sound data, without neighbours.
+        private static byte[] As090(byte[] patched, Site helper)
+        {
+            byte[] old = (byte[])patched.Clone();
+            long at = helper.Offset + SecondaryPositions.TableRoom;
+            Array.Clear(old, (int)helper.Offset, helper.Patched.Length);
+            long rand = Va(TestExe.CodeAt) - Va(at);
+            SecondaryPositions.HelperCode090(rand).Select(b => b.Value).ToArray().CopyTo(old, at);
+            return old;
+        }
+
+        [Fact]
+        public void Find_TakesBackVersion090sHelper_AndSwitchingOnBringsTheNeighbours()
+        {
+            byte[] image = Exe(new[] { Ecx, Ecx, Ecx, Edx });
+            Site[] sites = Positions.Find(image);
+            byte[] patched = Apply(image, sites);
+            byte[] old = As090(patched, sites[0]);
+            Assert.Equal(Va(TestExe.CodeAt), CallVa(old, sites[0].Offset + SecondaryPositions.TableRoom + 8));
+
+            Site[] found = Positions.Find(old);
+            Assert.All(found, s => Assert.True(s.IsPatched));
+            Assert.Equal(image, Apply(old, found, false));                                       // off: the original
+            Assert.Equal(patched, Apply(old, found));                                            // on: this version
+            Assert.Null(Positions.Find(old.With((int)sites[0].Offset + SecondaryPositions.TableRoom + 0x30, 0x90)));   // neither version
+        }
+
+        [Fact]
+        public void Find_TakesBackVersion090sSwitch()
+        {
+            byte[] image = Exe(new[] { Switch, Ecx, Ecx, Edx }, 0);
+            Site[] sites = Positions.Find(image);
+            byte[] patched = Apply(image, sites);
+            long at = sites[0].Offset;
+            byte[] old = (byte[])patched.Clone();
+            SecondaryPositions.PatchedSwitch090(Va(TestExe.CodeAt) - Va(at), Jumps).Select(b => b.Value).ToArray().CopyTo(old, at);
+            Assert.Equal(Va(TestExe.CodeAt), CallVa(old, at + 7 + 8));
+
+            Site[] found = Positions.Find(old);
+            Assert.All(found, s => Assert.True(s.IsPatched));
+            Assert.Equal(image, Apply(old, found, false));
+            Assert.Equal(patched, Apply(old, found));
         }
 
         // ---- with Patch 1.01 ----
