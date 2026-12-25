@@ -308,6 +308,14 @@
         <p>Die Ereignisse aus dem Privatleben des Managers werden aus der falschen Tabelle gewürfelt, 25 ihrer 39 Fälle kommen deshalb nie vor. Mit ihrer eigenen Tabelle kommen sie hinzu: der Verdacht, mit Hooligans randaliert zu haben, ein Staatsorden, ein eigenes Buch, ein Mikrofon, das jedes Wort mitschneidet, und Fans, die nachts hupen oder mit Tomaten werfen, wenn der Vorstand dem Manager wenig vertraut. Die bekannten kommen dafür seltener.</p>
         <p>Sechs Fälle hatten im Spiel keinen funktionierenden Code und bekommen ihn: eine Podiumsdiskussion über Stehplätze, ein anonymer Anrufer, der gegen Bezahlung aus dem eigenen Vermögen die Geschäftsstelle eines Mitspielers aufmischen will, die Erbschaft von 100&nbsp;Aktien des Erzrivalen, der Respekt eines Journalisten, der den Manager nicht leiden kann, die Wahl zum Spieler des Monats aus den drei besten Spielern der letzten vier Spieltage und eine Affäre mit der Frau eines Schiedsrichters, der dem Verein das nachträgt.</p>
       </article>
+      <article class="card card-alt">
+        <div class="card-head">
+          <span class="tag tag-opt">Balancing</span>
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h16M6 20v-6M10 20v-9M14 20v-6M18 20v-9"/><path d="M8 7l4-4 4 4"/></svg>
+        </div>
+        <h3>Alle vier Regionalligameister steigen auf</h3>
+        <p>Nur in jeder dritten Saison (1997/98, 2000/01 und so weiter) steigen im Spiel alle vier Regionalligameister auf. In den beiden anderen sind es die Meister Süd und West/Südwest und ein Zweiter aus diesen Ligen, und die Meister Nord und Nordost spielen in der Relegation um den vierten Platz. Mit dem Patch steigen jedes Jahr die vier Meister auf. Andere Länder behalten ihre Relegation. Umschalten am besten vor dem letzten Spieltag oder nach dem Saisonwechsel.</p>
+      </article>
       <article class="card">
         <div class="card-head">
           <span class="tag tag-opt">Optik</span>
@@ -624,6 +632,11 @@ Sortierung: Auswahl mit drei Kopierschleifen  →  Bubblesort, davor die Routine
         <summary><b>Fischvergiftung</b><span>Ereignis 0 der Schiri-Ereignisse</span></summary>
         <p>Die Verletzung trägt eine kleine Funktion ein, die nur die Schiri-Ereignisse aufrufen: Ereignis&nbsp;0 ist die Fischvergiftung, Ereignis&nbsp;1 der Sturz von der Rolltreppe (28&nbsp;Tage, wie gemeldet). Die Tage kommen aus der Tabelle der Verletzungsarten, für eine Fischvergiftung 7. Der Patch gibt Ereignis&nbsp;0 21&nbsp;Tage, in den Bytes der Funktion und fünf der zehn Füllbytes dahinter.</p>
 <pre><code>movzx dx,byte [eax*2+Tage] / mov [ecx+44],dx  →  test eax,eax / … / jne / mov dl,21 / mov [ecx+44],dx</code></pre>
+      </details>
+      <details class="tech-item">
+        <summary><b>Meister steigen auf</b><span>(Jahr − 1994) modulo 3</span></summary>
+        <p>Eine kleine Funktion sagt für jedes Land, ob die Saison mit einer Relegation endet. Für Deutschland rechnet sie (Startjahr&nbsp;−&nbsp;1994) modulo&nbsp;3: Bei&nbsp;0 steigen die vier Meister auf, bei&nbsp;1 kommt der Zweite aus West/Südwest hinzu, bei&nbsp;2 der aus Süd, und Nord und Nordost spielen die Relegation. Paarung, Spielplan, Tabellen und Saisonwechsel fragen alle diese Funktion. Der Patch lässt sie für Deutschland immer 0 antworten.</p>
+<pre><code>cdq / idiv ecx / mov ax,dx / ret  →  cdq / idiv ecx / xor ax,ax / ret</code></pre>
       </details>
       <details class="tech-item">
         <summary><b>Hereingleitende Tabellen</b><span>Ein Bild, das nur noch <code>ret 4</code> ist</span></summary>

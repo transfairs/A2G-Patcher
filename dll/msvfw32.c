@@ -41,6 +41,7 @@
 // 268435456 positions: a new player's secondary position from a table  ->  drawn, sometimes a second one
 // 536870912 headings: a table's heading turned as 16-bit pixels only  ->  at any colour depth
 // 1073741824 slide:  a table drawn at once, its frame a "ret 4" ->  verl.exe's frame, rows slide in
+// 2147483648 promotion: four Regionalliga champions up every third season only  ->  every season
 // A2G-Patch writes the data files of patch 1.01 itself; its other GOG patches are not offered here.
 // If a patch's places are ambiguous or not as expected (an unknown build), that patch is left out;
 // if they never show up (another program, e.g. Editor.exe), nothing is changed. Remove the patches by
@@ -160,7 +161,8 @@ MSVFW_FUNCS(DEFINE_STUB)
 #define FLAG_POSITIONS    268435456
 #define FLAG_HEADINGS     536870912
 #define FLAG_SLIDE        1073741824
-static volatile unsigned char g_config[] = "A2GPatchFlags\0\xFF\xFF\xFF\x7F";   // all on
+#define FLAG_PROMOTION    2147483648   // the last bit of the four flags bytes
+static volatile unsigned char g_config[] = "A2GPatchFlags\0\xFF\xFF\xFF\xFF";   // all on
 #define CONFIG_FLAGS ((DWORD)g_config[14] | (DWORD)g_config[15] << 8 | (DWORD)g_config[16] << 16 | (DWORD)g_config[17] << 24)
 
 // ---- finding and writing code ---------------------------------------------------------------------
@@ -2006,6 +2008,13 @@ static int PatchSlide(BYTE *base, SIZE_T size)
     return DONE;
 }
 
+// ---- 2147483648: promotion of the champions -------------------------------------------------------
+
+// As in Patches.cs (ChampionsPromotion): FUN_005cad00 answers (year - 1994) % 3 for Germany, 0 being the
+// season in which all four Regionalliga champions go up without a relegation: mov ax,dx -> xor ax,ax.
+static const WORD kPromotion[] = { 0x66, 0x3D, 0x0E, 0x00, 0x75, 0x18, 0x0F, 0xBF, 0x05, ANY, ANY, ANY, ANY, 0x2D, 0xCA, 0x07, 0x00, 0x00, 0xB9, 0x03, 0x00, 0x00, 0x00, 0x99, 0xF7, 0xF9, 0x66, 0x8B, 0xC2, 0xC3, 0x66, 0x3D, 0x1C, 0x00 };
+static const WORD kPromotionPatched[] = { 0x66, 0x3D, 0x0E, 0x00, 0x75, 0x18, 0x0F, 0xBF, 0x05, ANY, ANY, ANY, ANY, 0x2D, 0xCA, 0x07, 0x00, 0x00, 0xB9, 0x03, 0x00, 0x00, 0x00, 0x99, 0xF7, 0xF9, 0x66, 0x31, 0xC0, 0xC3, 0x66, 0x3D, 0x1C, 0x00 };
+
 // ---- the patch thread -----------------------------------------------------------------------------
 
 // Tries every patch switched on in g_config every POLL_MS until each is done or POLL_COUNT runs out.
@@ -2029,7 +2038,8 @@ static DWORD WINAPI PatchThread(LPVOID param)
     BOOL crashesDone = !(flags & FLAG_CRASHES), fishDone = !(flags & FLAG_FISH), appearancesDone = !(flags & FLAG_APPEARANCES), managerDone = !(flags & FLAG_MANAGER);
     BOOL chartDone = !(flags & FLAG_GRADE_CHART), refereeDone = !(flags & FLAG_REFEREE), formatDone = !(flags & FLAG_SOUND_FORMAT);
     BOOL positionsDone = !(flags & FLAG_POSITIONS), headingsDone = !(flags & FLAG_HEADINGS), slideDone = !(flags & FLAG_SLIDE);
-    #define ALL_DONE (goalsDone && arrowDone && videoDone && sleepDone && soundDone && diskDone && squadDone && displayDone && cupDone && calcDone && v101Done && buttonDone && interviewDone && speechDone && negotiationDone && investmentDone && coachDone && moneyDone && eventsDone && gradesDone && competenceDone && crashesDone && fishDone && appearancesDone && managerDone && chartDone && refereeDone && formatDone && positionsDone && headingsDone && slideDone)
+    BOOL promotionDone = !(flags & FLAG_PROMOTION);
+    #define ALL_DONE (goalsDone && arrowDone && videoDone && sleepDone && soundDone && diskDone && squadDone && displayDone && cupDone && calcDone && v101Done && buttonDone && interviewDone && speechDone && negotiationDone && investmentDone && coachDone && moneyDone && eventsDone && gradesDone && competenceDone && crashesDone && fishDone && appearancesDone && managerDone && chartDone && refereeDone && formatDone && positionsDone && headingsDone && slideDone && promotionDone)
     for (int i = 0; i < POLL_COUNT && !ALL_DONE; i++)
     {
         if (!goalsDone) goalsDone = PatchGoalLimits(base, size) == DONE;
@@ -2063,6 +2073,7 @@ static DWORD WINAPI PatchThread(LPVOID param)
         if (!positionsDone) positionsDone = PatchPositions(base, size) == DONE;
         if (!headingsDone) headingsDone = PatchHeadings(base, size) == DONE;
         if (!slideDone) slideDone = PatchSlide(base, size) == DONE;
+        if (!promotionDone) promotionDone = PatchRewrite(base, size, kPromotion, kPromotionPatched, ARRAYSIZE(kPromotion)) == DONE;
         if (!ALL_DONE) Sleep(POLL_MS);
     }
     #undef ALL_DONE

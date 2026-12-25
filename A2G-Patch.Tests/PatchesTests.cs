@@ -162,7 +162,7 @@ namespace A2GPatch.Tests
             Assert.Equal(new[]
             {
                 "Spielfehler", "Patch 1.01", "Videos ohne Absturz", "Audiogerät", "Abspann-Tempo", "Kontostand",
-                "Verhandlungssperre", "Interviews", "Mehr Tore", "Ansprachen", "Trainer-Nachwuchs", "Nebenpositionen", "Fischvergiftung", "Manager-Ereignisse",
+                "Verhandlungssperre", "Interviews", "Mehr Tore", "Ansprachen", "Trainer-Nachwuchs", "Nebenpositionen", "Fischvergiftung", "Manager-Ereignisse", "Meister steigen auf",
                 "Hereingleitende Tabellen",
                 "Kopierschutz", "Fensterrahmen anzeigen", "Animationen", "Mausklicks",
                 "Euro statt DM", "Innenverteidiger", "Europapokale", "Liganamen", "Gruppen A bis H", "Vertragsbegriffe", "Quizfragen", "Neue Quizfragen",
@@ -183,6 +183,7 @@ namespace A2GPatch.Tests
                 "Neue Spieler: Nebenposition meist eine benachbarte statt fest je Hauptposition, jeder Vierte davon mit einer zweiten",
                 "Fischvergiftung nach der Thunfischpizza: drei Wochen Ausfall wie in der Meldung statt einer",
                 "Weitere Ereignisse rund um den Manager: Presse, Fans, Privatleben",
+                "Alle vier Regionalligameister steigen jedes Jahr direkt auf, ohne Relegation",
                 "Tabellen und Ergebnisse rutschen zeilenweise herein wie in der Verlängerung",
                 "Keine Kopierschutz-Strafen (z. B. „Raubkopie“ als Vereinsname)",
                 "Dialoge mit Titelleiste und Rahmen wie im Original von 1999",
@@ -198,9 +199,9 @@ namespace A2GPatch.Tests
                 "150 weitere Fragen für die Managerfortbildung, von 1998 bis 2026",
             }, Patch.All.Select(p => p.Name));
             // The bugs' switch carries all their bits; the file patches without a flag (0) last.
-            Assert.Equal(new uint[] { 0x26BC8BEA, 1024, 4, 16, 134217728, 131072, 16384, 4096, 1, 8192, 65536, 268435456, 4194304, 16777216, 1073741824, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, Patch.All.Select(p => p.Flag));
+            Assert.Equal(new uint[] { 0x26BC8BEA, 1024, 4, 16, 134217728, 131072, 16384, 4096, 1, 8192, 65536, 268435456, 4194304, 16777216, 2147483648, 1073741824, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, Patch.All.Select(p => p.Flag));
             PatchGroup f = PatchGroup.Patches, b = PatchGroup.Balancing, l = PatchGroup.Look, o = PatchGroup.Gog, t = PatchGroup.Texts;
-            Assert.Equal(new[] { f, f, f, f, f, f, b, b, b, b, b, b, b, b, l, o, o, o, o, t, t, t, t, t, t, t, t }, Patch.All.Select(p => p.Group));
+            Assert.Equal(new[] { f, f, f, f, f, f, b, b, b, b, b, b, b, b, b, l, o, o, o, o, t, t, t, t, t, t, t, t }, Patch.All.Select(p => p.Group));
 
             // The bugs, each with a bit of its own (the typing errors, a text patch, have none); together with the switches every bit once.
             Patch[] bugs = Patch.Get<GameBugs>().Members;
@@ -226,8 +227,8 @@ namespace A2GPatch.Tests
             Assert.Equal(new uint[] { 32768, 262144, 2097152, 67108864, 1048576, 524288, 33554432, 8388608, 64, 256, 536870912, 2048, 512, 32, 2, 128, 8, 0 }, bugs.Select(p => p.Flag));
             Assert.All(bugs, p => Assert.Equal(PatchGroup.Patches, p.Group));
             uint[] bits = Patch.All.Where(p => !(p is GameBugs)).Concat(bugs).Select(p => p.Flag).Where(bit => bit != 0).ToArray();
-            Assert.Equal(31, bits.Length);
-            Assert.Equal(0x7FFFFFFFu, bits.Aggregate(0u, (all, bit) => all | bit));
+            Assert.Equal(32, bits.Length);
+            Assert.Equal(0xFFFFFFFFu, bits.Aggregate(0u, (all, bit) => all | bit));
         }
 
         private static readonly Patch Cup = Patch.Get<CupDraw>();
@@ -893,6 +894,22 @@ namespace A2GPatch.Tests
             Assert.Equal("0FBF4424088B4C24048A144534956C0088514685C00FBF044534956C008D04400FB61445C1926C007502B2156689514466A16C66820066894142C3".Hex(), site.Patched);
             Assert.True(Fish.Find(Apply(GameCode.Exe(FishCode), new[] { site })).Single().IsPatched);
             Assert.Equal(PatchGroup.Balancing, Fish.Group);
+        }
+
+        private static readonly Patch Promotion = Patch.Get<ChampionsPromotion>();
+        // The original exe from 0x5CAD04: FUN_005cad00 behind its first instruction, up to its end.
+        internal static readonly byte[] PromotionCode = "663D0E0075180FBF05626682002DCA070000B90300000099F7F9668BC2C3663D1C00740B663D1400740566B80100C36633C0C3".Hex();
+
+        [Fact]
+        public void ChampionsPromotion_AnswersZeroForGermany_TheOtherCountriesKeepTheirs()
+        {
+            byte[] image = GameCode.Exe(PromotionCode);
+            Site site = Promotion.Find(image).Single();
+
+            Assert.Equal(PromotionCode.Take(site.Original.Length), site.Original);
+            Assert.Equal(new Dictionary<int, byte> { [27] = 0x31, [28] = 0xC0 }, Changes(site));                            // mov ax,dx -> xor ax,ax
+            Assert.True(Promotion.Find(Apply(image, new[] { site })).Single().IsPatched);
+            Assert.Null(Promotion.Find(GameCode.Exe(PromotionCode, PromotionCode)));
         }
 
         private static readonly Patch Appearances = Patch.Get<AppearancesList>();

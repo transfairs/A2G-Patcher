@@ -308,6 +308,14 @@
         <p>The events of the manager’s private life are drawn from the wrong table, so 25 of their 39 cases never come. With their own table they join in: suspicion of rioting with hooligans, a national order, a book of his own, a microphone that records every word, and fans honking at night or throwing tomatoes while the board has little trust in the manager. The known ones come less often.</p>
         <p>Six cases had no working code in the game and get it: a panel debate about standing room, an anonymous caller who, paid from the manager’s own money, offers to wreck the office of another human player’s club, an inheritance of 100&nbsp;shares of the arch rival, respect from a journalist who can’t stand the manager, the vote for player of the month among the three best players of the last four match days, and an affair with the wife of a referee, who then holds it against the club.</p>
       </article>
+      <article class="card card-alt">
+        <div class="card-head">
+          <span class="tag tag-opt">Balancing</span>
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h16M6 20v-6M10 20v-9M14 20v-6M18 20v-9"/><path d="M8 7l4-4 4 4"/></svg>
+        </div>
+        <h3>All four Regionalliga champions go up</h3>
+        <p>Only in every third season (1997/98, 2000/01 and so on) do all four Regionalliga champions go up in the game. In the other two it is the champions of Süd and West/Südwest and a runner-up from one of these leagues, while the champions of Nord and Nordost play each other for the fourth place. With the patch the four champions go up every year. Other countries keep their play-offs. Best switched before the last match day or after the change of season.</p>
+      </article>
       <article class="card">
         <div class="card-head">
           <span class="tag tag-opt">Looks</span>
@@ -624,6 +632,11 @@ sort: selection with three copy loops       →  bubble sort, the routine in fro
         <summary><b>Fish poisoning</b><span>Event 0 of the referee events</span></summary>
         <p>The injury is entered by a small function that only the referee events call: event&nbsp;0 is the fish poisoning, event&nbsp;1 the fall down the escalator (28&nbsp;days, as reported). The days come from the table of injury kinds, 7 for a fish poisoning. The patch gives event&nbsp;0 21&nbsp;days, in the function’s bytes and five of the ten filler bytes behind it.</p>
 <pre><code>movzx dx,byte [eax*2+days] / mov [ecx+44],dx  →  test eax,eax / … / jne / mov dl,21 / mov [ecx+44],dx</code></pre>
+      </details>
+      <details class="tech-item">
+        <summary><b>Champions go up</b><span>(year − 1994) modulo 3</span></summary>
+        <p>A small function says for each country whether the season ends with a relegation play-off. For Germany it computes (starting year&nbsp;−&nbsp;1994) modulo&nbsp;3: with&nbsp;0 the four champions go up, with&nbsp;1 the runner-up of West/Südwest joins, with&nbsp;2 that of Süd, and Nord and Nordost play each other. The pairing, the fixtures, the tables and the change of season all ask this function. The patch makes it always answer 0 for Germany.</p>
+<pre><code>cdq / idiv ecx / mov ax,dx / ret  →  cdq / idiv ecx / xor ax,ax / ret</code></pre>
       </details>
       <details class="tech-item">
         <summary><b>Sliding tables</b><span>A frame that is only <code>ret 4</code></span></summary>

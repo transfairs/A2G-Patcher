@@ -43,7 +43,7 @@ namespace A2GPatch
         public static readonly Patch[] All =
         {
             new GameBugs(), new Patch101(), new VideoCrash(), new DefaultSoundDevice(), new SoundFormat(), new MoneyLimit(),
-            new NegotiationCounter(), new InterviewEffects(), new GoalLimits(), new SpeechPenalty(), new CoachSupply(), new SecondaryPositions(), new FishPoisoning(), new ManagerEvents(),
+            new NegotiationCounter(), new InterviewEffects(), new GoalLimits(), new SpeechPenalty(), new CoachSupply(), new SecondaryPositions(), new FishPoisoning(), new ManagerEvents(), new ChampionsPromotion(),
             new TableSlide(),
             new CopyProtection(), new DialogStyles(), new AnimationEdge(), new WrapperClipping(),
             new Currency(), new CentreBack(), new CupNames(), new LeagueNames(), new GroupLetters(), new ContractTerms(), new QuizAnswers(), new QuizQuestions(),
@@ -62,7 +62,7 @@ namespace A2GPatch
         /// <summary>The group the window shows the tile in.</summary>
         public abstract PatchGroup Group { get; }
 
-        /// <summary>Its bits in the four flags bytes of msvfw32.dll (A2GPatchFlags in dll/msvfw32.c, 1 to 1073741824 taken); 0 for the GOG patches the DLL doesn't know.</summary>
+        /// <summary>Its bits in the four flags bytes of msvfw32.dll (A2GPatchFlags in dll/msvfw32.c, 1 to 2147483648, all taken); 0 for the GOG patches the DLL doesn't know.</summary>
         public abstract uint Flag { get; }
 
         /// <summary>Whether places found as <paramref name="sites"/> count as applied: all of them patched.</summary>
@@ -2864,6 +2864,40 @@ namespace A2GPatch
         public override PatchGroup Group => PatchGroup.Balancing;
         /// <inheritdoc/>
         public override uint Flag => 4194304;
+    }
+
+    /// <summary>
+    /// Promotes the champions of all four Regionalligen every season. FUN_005cad00 (place in the original)
+    /// says how a country's season ends, 0 meaning without a relegation. For Germany (14) it is
+    /// (year - 1994) % 3, the year the season starts in:
+    /// <list type="bullet">
+    /// <item>0 (1997/98, 2000/01, ...): the four champions go up</item>
+    /// <item>1: the champions of Süd and West/Südwest and the second of West/Südwest go up, the champions of
+    /// Nord and Nordost play for the fourth place</item>
+    /// <item>2: the same with the second of Süd</item>
+    /// </list>
+    /// The pairing, the fixtures, the marked places of the tables and the change of season (FUN_005caf90) all
+    /// ask this function, so the patch only makes the answer for Germany 0. The other countries keep theirs:
+    /// <code>
+    ///   cmp ax,0E / jne / movsx eax,[year] / sub eax,7CA / mov ecx,3 / cdq / idiv ecx / mov ax,dx / ret
+    ///   ->  ... / xor ax,ax / ret
+    /// </code>
+    /// </summary>
+    internal sealed class ChampionsPromotion : RewritePatch
+    {
+        /// <inheritdoc/>
+        internal override byte?[] OriginalCode => "663D0E0075180FBF05????????2DCA070000B90300000099F7F9668BC2C3663D1C00".Pattern();
+        /// <inheritdoc/>
+        internal override byte?[] PatchedCode => "663D0E0075180FBF05????????2DCA070000B90300000099F7F96631C0C3663D1C00".Pattern();
+
+        /// <inheritdoc/>
+        public override string Name => "Alle vier Regionalligameister steigen jedes Jahr direkt auf, ohne Relegation";
+        /// <inheritdoc/>
+        public override string Title => "Meister steigen auf";
+        /// <inheritdoc/>
+        public override PatchGroup Group => PatchGroup.Balancing;
+        /// <inheritdoc/>
+        public override uint Flag => 2147483648;
     }
 
     /// <summary>

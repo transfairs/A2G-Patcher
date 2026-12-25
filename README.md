@@ -165,6 +165,12 @@ outro under VMware.
   - an affair with the wife of the referee of the last league match, who then holds a grudge against the
     club.
   The honking fans' message names the manager twice and gets his name both times.
+- **Alle vier Regionalligameister steigen jedes Jahr direkt auf, ohne Relegation** ("Meister steigen auf"):
+  the game follows a three-year cycle. Only in every third season (1997/98, 2000/01 ...) do the champions of
+  all four Regionalligen go up; in the other two it is the champions of Süd and West/Südwest and a runner-up
+  from one of these leagues, and the champions of Nord and Nordost play each other for the fourth place. With
+  the patch the four champions go up every season. The other countries keep their play-offs. Best switched
+  before the last match day or after the change of season.
 
 "Optik": changes to how the game looks.
 
@@ -759,6 +765,24 @@ mov [ecx+44],dx
     movzx edx,byte [eax*2+days] / jne / mov dl,21 / mov [ecx+44],dx
 ```
 
+**Promotion of the champions** (Balancing). `0x5cad00` answers for a country how its season ends (0: without
+a relegation). France and Italy always get 0, England and Spain 1, Germany (14) `(year - 1994) % 3`, the year
+being the one the season starts in (`[0x826662]`):
+
+| Answer | Up to the 2nd league |
+|---|---|
+| 0 (1997/98, 2000/01 ...) | the champions of Nord, Nordost, Süd and West/Südwest |
+| 1 (1998/99, 2001/02 ...) | the champions of Süd and West/Südwest, the runner-up of West/Südwest, the winner of Nord against Nordost |
+| 2 (1999/2000, 2002/03 ...) | the same with the runner-up of Süd |
+
+The pairing (`0x5cad40`), the fixtures, the marked places of the tables (`0x5a5a40`) and the change of season
+(`0x5caf90`) all ask this function. The patch makes the answer for Germany 0, in two bytes at `0x5cad20` (GOG and
+2007 CD `0x5ce160`, outside the 2007 release's CRC stretches):
+
+```
+cdq / idiv ecx / mov ax,dx / ret  ->  cdq / idiv ecx / xor ax,ax / ret
+```
+
 The riot (`0x5591c0`, case 3) books the lawsuit's settlement (`[0x78bb10]`) after an unlucky draw, but
 shows text 283 ("unter Kontrolle gebracht") instead of 284 and formats both amounts for it into the one
 buffer of the money format (`0x4a6dd0`), so 284 would show the same amount twice. The texts are kept in a
@@ -1086,7 +1110,8 @@ comes from SysWOW64). `dsound.dll` would work too, but A2G-Scaler uses that name
   16 sound device, 32 disk warning, 64 squad limit, 128 display mode, 256 cup draw, 512 preseason
   calculation, 1024 patch 1.01, 2048 picture buttons, 4096 interviews, 8192 speeches, 16384 negotiation
   counters, 32768 investments, 65536 trainer supply, 131072 money limit, 262144 events, 524288 grade
-  average, 1048576 competence balance, 2097152 event crashes, 4194304 fish poisoning, 8388608 appearances list, 16777216 manager events, 33554432 grade chart, 67108864 referee grudge, 134217728 sound format, 268435456 secondary positions, 536870912 table headings, 1073741824 sliding tables; the
+  average, 1048576 competence balance, 2097152 event crashes, 4194304 fish poisoning, 8388608 appearances list, 16777216 manager events, 33554432 grade chart, 67108864 referee grudge, 134217728 sound format, 268435456 secondary positions, 536870912 table headings, 1073741824 sliding tables,
+  2147483648 promotion of the champions; the
   build has all on). Older versions had two or three bytes; the NUL ending their string and its padding
   follow them, so they read as the same flags. The other GOG patches have no flag: they change files on disk, which
   the DLL doesn't. An installed copy that differs from the
