@@ -697,6 +697,24 @@ mov eax,[esp+8] / add eax,36C (876 or 877) / ... / call sprintf / add esp,10 / p
 mov cl,[ebx+esi+884] / lea eax,[eax+ecx+1] / jmp message
 ```
 
+The riot (`0x5591c0`, case 3) books the lawsuit's settlement (`[0x78bb10]`) after an unlucky draw, but
+shows text 283 ("unter Kontrolle gebracht") instead of 284 and formats both amounts for it into the one
+buffer of the money format (`0x4a6dd0`), so 284 would show the same amount twice. The texts are kept in a
+table (`0x559b30`, `[0x7836e8 + 4 + number * 4]`), so text 282 needs no copy. Rewritten in the same 132
+bytes (`0x55933e`), the settlement is formatted first and copied (32 bytes) into the free buffer, then the
+claim (`[0x78bb84]`), and `sprintf` writes 284 with both:
+
+```
+mov ecx,texts / mov ebp,[ecx+46C] / mov esi,[settlement] / push esi / call money / mov esi,eax /
+lea edi,[esp+3C] / push 8 / pop ecx / rep movsd / push [claim] / call money / lea ecx,[esp+40] /
+mov [esp],ecx / push eax / mov ecx,texts / push [ecx+474] / lea edx,[esp+23C] / push edx / call sprintf /
+add esp,10 / pop esi / lea eax,[esp+22C] / push eax / push ebp / push 2 / push 5B / push ebx / nop...
+```
+
+The calls move within the block; a rewritten block keeps the four bytes behind a call (`E8`) as its
+displacement and moves it by the distance the call moved, here and in the DLL (`RewritePatch.FindOnce`,
+`PatchRewrite`).
+
 **Manager events** (Balancing). `0x55c900` holds the manager's private life, 39 cases (texts from 491 on);
 `0x55c840` draws one from a weighted dispatcher (`0x784ce8`, pairs {weight, case}, one of the last 20
 shown is drawn again once). `0x55c820` builds it from `0x6bd248`, the 14 pairs the other kind of events
@@ -782,24 +800,6 @@ The pairing (`0x5cad40`), the fixtures, the marked places of the tables (`0x5a5a
 ```
 cdq / idiv ecx / mov ax,dx / ret  ->  cdq / idiv ecx / xor ax,ax / ret
 ```
-
-The riot (`0x5591c0`, case 3) books the lawsuit's settlement (`[0x78bb10]`) after an unlucky draw, but
-shows text 283 ("unter Kontrolle gebracht") instead of 284 and formats both amounts for it into the one
-buffer of the money format (`0x4a6dd0`), so 284 would show the same amount twice. The texts are kept in a
-table (`0x559b30`, `[0x7836e8 + 4 + number * 4]`), so text 282 needs no copy. Rewritten in the same 132
-bytes (`0x55933e`), the settlement is formatted first and copied (32 bytes) into the free buffer, then the
-claim (`[0x78bb84]`), and `sprintf` writes 284 with both:
-
-```
-mov ecx,texts / mov ebp,[ecx+46C] / mov esi,[settlement] / push esi / call money / mov esi,eax /
-lea edi,[esp+3C] / push 8 / pop ecx / rep movsd / push [claim] / call money / lea ecx,[esp+40] /
-mov [esp],ecx / push eax / mov ecx,texts / push [ecx+474] / lea edx,[esp+23C] / push edx / call sprintf /
-add esp,10 / pop esi / lea eax,[esp+22C] / push eax / push ebp / push 2 / push 5B / push ebx / nop...
-```
-
-The calls move within the block; a rewritten block keeps the four bytes behind a call (`E8`) as its
-displacement and moves it by the distance the call moved, here and in the DLL (`RewritePatch.FindOnce`,
-`PatchRewrite`).
 
 **Event crashes.** `0x564ee0` (any player of a squad) and `0x564c40` (one who is fit) return NULL when the
 one drawn has `+0x98` set (with 1 as second argument) or nobody fits. Of their 71 calls, four read from
